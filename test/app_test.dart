@@ -10,10 +10,19 @@ import 'package:test/test.dart';
 
 import 'package:lain_cover_api/shared/service_info.dart';
 import 'package:lain_cover_api/web/login_page.dart';
+import 'package:lain_cover_api/web/pages.dart';
 
 import 'support.dart';
 
 void main() {
+  test('page scripts bind the shared helper before use', () {
+    for (final script in [homeJs, manageJs, docsJs]) {
+      final firstUse = script.indexOf('L.');
+      final bind = script.indexOf('window.Lain');
+      expect(bind, greaterThan(0), reason: 'missing window.Lain binding');
+      if (firstUse > 0) expect(bind, lessThan(firstUse));
+    }
+  });
   group('auth', () {
     late TestApi ctx;
 
