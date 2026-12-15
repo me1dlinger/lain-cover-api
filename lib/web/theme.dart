@@ -275,6 +275,12 @@ img, svg { display: block; max-width: 100%; }
   color: var(--text-tertiary);
 }
 .select-wrap .field-select { padding-right: 34px; }
+.file-field { position: relative; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px dashed var(--line-strong); border-radius: 12px; background: var(--panel-soft); cursor: pointer; transition: border-color 0.18s, background 0.18s; }
+.file-field:hover { border-color: var(--accent); }
+.file-field input[type="file"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.file-name { flex: 1; min-width: 0; font-size: 13px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-name.has-file { color: var(--text); }
+.file-action { flex: none; font-size: 12.5px; font-weight: 600; color: var(--accent); }
 .search-field {
   display: flex;
   align-items: center;
@@ -1248,7 +1254,6 @@ kbd {
 
 /* ---------- kit: login + shared surfaces ---------- */
 .login-remember { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-secondary); padding: 2px; cursor: pointer; }
-.login-remember input { width: 15px; height: 15px; accent-color: var(--accent); }
 .panel-head .hint { text-align: right; }
 .stack { display: grid; gap: 16px; }
 .row-between { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }

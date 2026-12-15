@@ -118,15 +118,22 @@ String _manageBody(int maxUploadBytes) => '''
     <label class="field"><span class="field-label">专辑</span>
       <input class="input" name="album" placeholder="艺人留空时必填" autocomplete="off">
     </label>
-    <label class="field"><span class="field-label">封面文件</span>
-      <input class="input" type="file" name="file" accept="image/jpeg,image/png,image/webp" required>
-    </label>
-    <label class="field"><span class="field-label">已有封面时</span>
-      <select class="input" name="force">
-        <option value="">保留原封面</option>
-        <option value="1">替换为本次上传</option>
-      </select>
-    </label>
+    <div class="field"><span class="field-label">封面文件</span>
+      <label class="file-field">
+        <input type="file" name="file" accept="image/jpeg,image/png,image/webp" required>
+        <span class="file-name" id="file-name">未选择文件</span>
+        <span class="file-action">选择</span>
+      </label>
+    </div>
+    <div class="field"><span class="field-label">已有封面时</span>
+      <label class="select-wrap">
+        <select class="field-select" name="force">
+          <option value="">保留原封面</option>
+          <option value="1">替换为本次上传</option>
+        </select>
+        ${uiIcon('chevron')}
+      </label>
+    </div>
     <div class="field" style="grid-column:1/-1;display:flex;align-items:center;gap:12px">
       <button class="btn btn-primary" type="submit" id="upload-button">上传</button>
       <span class="hint" id="upload-status"></span>
@@ -432,9 +439,25 @@ const String manageJs = r'''
   var statusNode = document.getElementById('upload-status');
   var progress = document.getElementById('upload-progress');
   var bar = progress.querySelector('span');
+  var fileInput = form.querySelector('input[type="file"]');
+  var fileName = document.getElementById('file-name');
   var state = { limit: 24, offset: 0, total: 0, loading: false };
 
   function esc(value) { return L.escapeHtml(String(value == null ? '' : value)); }
+
+  function resetFileLabel() {
+    if (!fileName) return;
+    fileName.textContent = '未选择文件';
+    fileName.classList.remove('has-file');
+  }
+
+  if (fileInput && fileName) {
+    fileInput.addEventListener('change', function () {
+      var file = fileInput.files && fileInput.files[0];
+      fileName.textContent = file ? file.name : '未选择文件';
+      fileName.classList.toggle('has-file', Boolean(file));
+    });
+  }
 
   function row(item) {
     var sizes = item.urls || {};
@@ -572,6 +595,7 @@ const String manageJs = r'''
       statusNode.textContent = '';
       L.toast(payload && payload.hit ? '已存在相同封面，未覆盖' : '封面已保存', 'success');
       form.reset();
+      resetFileLabel();
       loadList();
       loadStats();
     };
