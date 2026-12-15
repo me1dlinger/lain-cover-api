@@ -4,7 +4,6 @@
 test/
 .github/
 tool/
-docs/
 
 # The image only needs the compiled binary.
 build/*
