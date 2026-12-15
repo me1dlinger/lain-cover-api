@@ -1,0 +1,16 @@
+services:
+  lain-cover-api:
+    image: meidlinger1024/lain-cover-api:latest
+    container_name: lain-cover-api
+    ports:
+      - "8848:8848"
+    environment:
+      PORT: 8848
+      API_KEY: ${API_KEY:-admin@cover}
+      DATA_DIR: /app/data
+      RATE_LIMIT_PER_MINUTE: 600
+    volumes:
+      - ./lain-cover-data:/app/data
+      # 需要配置文件时取消下一行注释，并把 config.conf.example 复制为 config.conf。
+      # - ./config.conf:/app/config.conf:ro
+    restart: unless-stopped
