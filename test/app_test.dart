@@ -1,4 +1,9 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
+import 'package:image/image.dart' as img;
 
 import 'package:shelf/shelf.dart';
 import 'package:test/test.dart';
@@ -381,6 +386,49 @@ void main() {
       final hash = created['hash'] as String;
       final original = await ctx.handler(get('/covers/$hash.jpg?size=original'));
       expect(original.headers['content-type'], 'image/jpeg');
+    });
+
+    test('the original is served untouched next to two thumbnails', () async {
+      final source = pngImage(width: 600, height: 400);
+      final created = await decode(await upload(bytes: source));
+      final hash = created['hash'] as String;
+
+      // The stored original is the exact byte sequence the hash names.
+      final stored = await File(
+        ctx.api.store.originalPath(hash, 'png'),
+      ).readAsBytes();
+      expect(sha256.convert(stored).toString(), hash);
+      expect(stored.length, source.length);
+
+      final lookup = await decode(
+        await ctx.handler(
+          apiGet(
+            '/api/v1/covers/lookup',
+            testKey,
+            query: {'artist': 'Daft Punk', 'album': 'Discovery', 'size': 'original'},
+          ),
+        ),
+      );
+      expect(lookup['url'], endsWith('/covers/$hash.png'));
+
+      final original = await ctx.handler(get('/covers/$hash.png'));
+      expect(original.statusCode, 200);
+      expect(original.headers['content-type'], 'image/png');
+      final originalBytes =
+          await original.read().expand((chunk) => chunk).toList();
+      expect(img.decodePng(Uint8List.fromList(originalBytes))!.width, 600);
+
+      final thumb = await ctx.handler(get('/covers/$hash.jpg'));
+      expect(thumb.statusCode, 200);
+      expect(thumb.headers['content-type'], 'image/jpeg');
+      final thumbImage = img.decodeJpg(
+        Uint8List.fromList(await thumb.read().expand((c) => c).toList()),
+      )!;
+      expect(thumbImage.width, 512);
+      expect(thumbImage.height, closeTo(341, 2));
+
+      final wrongVariant = await ctx.handler(get('/covers/$hash.png?size=200'));
+      expect(wrongVariant.statusCode, 404);
     });
 
     test('oversize uploads are rejected with 413', () async {

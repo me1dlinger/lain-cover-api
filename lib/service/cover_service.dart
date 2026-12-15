@@ -153,9 +153,15 @@ class CoverService {
     }
   }
 
-  String urlFor(String baseUrl, String hash, CoverSize size) =>
-      '${baseUrl.replaceAll(RegExp(r'/+$'), '')}/covers/$hash.jpg'
-      '?size=${size.label}';
+  /// Public URL for one stored version of [hash]. The original is addressed by
+  /// its own extension; thumbnails share the `.jpg` alias.
+  String urlFor(String baseUrl, String hash, CoverSize size, String originalExt) {
+    final root = baseUrl.replaceAll(RegExp(r'/+$'), '');
+    if (size.isOriginal) {
+      return '$root/covers/$hash.$originalExt';
+    }
+    return '$root/covers/$hash.jpg?size=${size.label}';
+  }
 
   LookupResult? lookup({
     required String? artist,
@@ -176,7 +182,7 @@ class CoverService {
     return LookupResult(
       record: fresh,
       size: requested,
-      url: urlFor(baseUrl, fresh.hash, requested),
+      url: urlFor(baseUrl, fresh.hash, requested, fresh.originalExt),
     );
   }
 
@@ -222,7 +228,7 @@ class CoverService {
         return UploadResult(
           record: existing,
           size: size,
-          url: urlFor(baseUrl, existing.hash, size),
+          url: urlFor(baseUrl, existing.hash, size, existing.originalExt),
           created: false,
         );
       }
@@ -231,7 +237,7 @@ class CoverService {
         return UploadResult(
           record: existing,
           size: size,
-          url: urlFor(baseUrl, existing.hash, size),
+          url: urlFor(baseUrl, existing.hash, size, existing.originalExt),
           created: false,
         );
       }
@@ -282,7 +288,7 @@ class CoverService {
         return UploadResult(
           record: record,
           size: size,
-          url: urlFor(baseUrl, record.hash, size),
+          url: urlFor(baseUrl, record.hash, size, record.originalExt),
           created: false,
         );
       }
@@ -293,7 +299,7 @@ class CoverService {
       return UploadResult(
         record: record,
         size: size,
-        url: urlFor(baseUrl, record.hash, size),
+        url: urlFor(baseUrl, record.hash, size, record.originalExt),
         created: true,
       );
     });
@@ -311,15 +317,44 @@ class CoverService {
     });
   }
 
-  ResolvedImage? resolveImage({required String hash, String? size}) {
-    final requested = _size(size);
+  /// Resolves the stored file for `<hash>.<extension>` plus an optional
+  /// `size` parameter.
+  ///
+  /// `.jpg` addresses the default thumbnail unless `size` asks for another
+  /// version; the original's own extension addresses the untouched original.
+  ResolvedImage? resolveImage({
+    required String hash,
+    required String extension,
+    String? size,
+  }) {
     final record = store.findByHash(hash);
     if (record == null) {
       return null;
     }
+    final raw = size?.trim().toLowerCase();
+    final isJpegAlias = extension == 'jpg' || extension == 'jpeg';
+    final CoverSize requested;
+    if (raw == null || raw.isEmpty) {
+      if (isJpegAlias) {
+        requested = CoverSize._('$defaultThumbSize', defaultThumbSize);
+      } else if (extension == record.originalExt) {
+        requested = const CoverSize._('original', null);
+      } else {
+        return null;
+      }
+    } else {
+      requested = _size(raw);
+      if (!requested.isOriginal && !isJpegAlias) {
+        return null;
+      }
+    }
+
     final path = requested.isOriginal
         ? store.originalPath(hash, record.originalExt)
-        : store.imagePath(hash, requested.pixels == defaultThumbSize ? null : requested.pixels);
+        : store.imagePath(
+            hash,
+            requested.pixels == defaultThumbSize ? null : requested.pixels,
+          );
     final file = File(path);
     if (!file.existsSync()) {
       return null;

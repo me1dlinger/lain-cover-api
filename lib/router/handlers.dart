@@ -33,6 +33,9 @@ class CoverHandlers {
   final RequestLogStore logs;
 
   static final RegExp _hashPattern = RegExp(r'^[0-9a-f]{64}$');
+  static final RegExp _imageFilePattern = RegExp(
+    r'^([0-9a-f]{64})\.(jpg|jpeg|png|webp)$',
+  );
 
   // ------------------------------------------------------------------ health
 
@@ -126,23 +129,22 @@ class CoverHandlers {
   }
 
   Future<Response> image(Request request, String file) async {
-    if (!file.endsWith('.jpg')) {
+    final match = _imageFilePattern.firstMatch(file);
+    if (match == null) {
       return apiError(CoverException.notFound());
     }
-    final hash = file.substring(0, file.length - 4);
-    if (!_hashPattern.hasMatch(hash)) {
-      return apiError(CoverException.notFound());
-    }
+    final hash = match.group(1)!;
+    final extension = match.group(2)! == 'jpeg' ? 'jpg' : match.group(2)!;
     try {
       final resolved = service.resolveImage(
         hash: hash,
+        extension: extension,
         size: kit.param(request, 'size'),
       );
       if (resolved == null) {
         return apiError(CoverException.notFound());
       }
-      final cache =
-          'public, max-age=31536000, immutable';
+      final cache = 'public, max-age=31536000, immutable';
       final ifNoneMatch = request.headers['if-none-match']?.trim();
       if (ifNoneMatch != null && _etagMatches(ifNoneMatch, resolved.etag)) {
         return Response(304, headers: {
@@ -234,9 +236,14 @@ class CoverHandlers {
             'updatedAt': record.updatedAt.toIso8601String(),
             'usedAt': record.usedAt.toIso8601String(),
             'urls': {
-              'original': _coverUrl(baseUrl, record.hash, 'original'),
+              'original': _coverUrl(
+                baseUrl,
+                record.hash,
+                'original',
+                record.originalExt,
+              ),
               for (final size in config.thumbSizes)
-                '$size': _coverUrl(baseUrl, record.hash, '$size'),
+                '$size': _coverUrl(baseUrl, record.hash, '$size', null),
             },
           },
         )
@@ -440,8 +447,18 @@ class CoverHandlers {
   Response _withCookies(Response response, List<String> cookies) =>
       response.change(headers: {'set-cookie': cookies});
 
-  String _coverUrl(String baseUrl, String hash, String size) =>
-      '${baseUrl.replaceAll(RegExp(r'/+$'), '')}/covers/$hash.jpg?size=$size';
+  String _coverUrl(
+    String baseUrl,
+    String hash,
+    String size,
+    String? originalExt,
+  ) {
+    final root = baseUrl.replaceAll(RegExp(r'/+$'), '');
+    if (size == 'original') {
+      return '$root/covers/$hash.${originalExt ?? 'jpg'}';
+    }
+    return '$root/covers/$hash.jpg?size=$size';
+  }
 
   static bool _etagMatches(String header, String etag) {
     if (header.trim() == '*') {
