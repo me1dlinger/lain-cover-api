@@ -239,7 +239,7 @@ void main() {
         'artist': artist,
         'album': album,
         if (force) 'force': '1',
-        if (size != null) 'size': size,
+        'size': ?size,
       };
       return ctx.handler(
         Request(
