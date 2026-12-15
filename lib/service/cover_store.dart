@@ -79,7 +79,7 @@ class CoverStore {
         uploads INTEGER NOT NULL
       )
     ''');
-    _migrate();
+    _migrate(db);
     _db = db;
     _open = true;
     _reconcile();
@@ -574,14 +574,11 @@ class CoverStore {
     }
   }
 
-  /// Drops rows whose image alias vanished (index follows files, not the
-  /// other way round). Orphan files are left alone.
   /// Adds the display-name columns to an index created before they existed.
-  void _migrate() {
-    final db = _db;
-    if (db == null) {
-      return;
-    }
+  ///
+  /// Runs on the freshly opened [db] before it becomes the active handle, so
+  /// the very first query after `open()` already sees the new columns.
+  void _migrate(Database db) {
     final columns = db
         .select('PRAGMA table_info(covers)')
         .map((row) => row['name'] as String?)
@@ -596,6 +593,8 @@ class CoverStore {
     }
   }
 
+  /// Drops rows whose image alias vanished (index follows files, not the
+  /// other way round). Orphan files are left alone.
   void _reconcile() {
     final rows = _database.select('SELECT key_hash, hash FROM covers');
     final removed = <String>[];

@@ -1,6 +1,6 @@
 name: lain_cover_api
 description: Cover cache service for Lain — stable cover URLs keyed by artist and album.
-version: 1.0.2
+version: 1.0.3
 repository: https://github.com/me1dlinger/lain-cover-api.git
 publish_to: none
 

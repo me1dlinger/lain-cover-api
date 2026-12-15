@@ -120,7 +120,7 @@ GET /api/v1/health
 
 {
   "ok": true,
-  "version": "1.0.2",
+  "version": "1.0.3",
   "covers": 128,
   "bytes": 48123456
 }

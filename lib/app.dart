@@ -358,7 +358,13 @@ Future<LainCoverApi> startCoverApi({AppConfig? config}) async {
   );
   await logs.open();
   final service = CoverService(store: store, config: resolved);
-  await _backfillLabels(service, logs);
+  try {
+    await _backfillLabels(service, logs);
+  } catch (error) {
+    // The labels are a console convenience; a broken request log must not stop
+    // the service from serving covers.
+    stderr.writeln('[cover] label backfill skipped: $error');
+  }
   final api = LainCoverApi(
     config: resolved,
     store: store,
