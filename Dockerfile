@@ -27,6 +27,7 @@ RUN apt-get update \
 WORKDIR /app
 
 COPY build/lain_cover_api-${TARGETARCH} /app/lain_cover_api
+COPY docs/ /app/docs/
 
 RUN chmod +x /app/lain_cover_api
 

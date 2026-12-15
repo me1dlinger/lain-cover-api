@@ -23,11 +23,11 @@ String renderManagePage({int maxUploadBytes = 5 * 1024 * 1024}) => _shell(
   config: {'maxUploadBytes': maxUploadBytes},
 );
 
-String renderDocsPage() => _shell(
+String renderDocsPage({required String markdown}) => _shell(
   title: '接口文档',
   active: 'docs',
-  body: _docsBody(),
-  scripts: const [],
+  body: _docsBody(markdown),
+  scripts: const ['/assets/docs.js'],
   config: const {},
 );
 
@@ -165,139 +165,40 @@ String _manageBody(int maxUploadBytes) => '''
 </section>
 ''';
 
-String _docsBody() => '''
+String _docsBody(String markdown) => '''
 <div class="docs-hero">
   <h1>接口文档</h1>
-  <p>封面检索、上传与分发接口。响应为 UTF-8 JSON；图片接口直接返回图片字节。</p>
-  <p class="hint">默认端口 8387 · 接口版本 v1 · 服务版本 v$serviceVersion</p>
+  <p>封面检索、上传与分发接口。</p>
 </div>
-<div class="markdown-body">
-<h2>认证</h2>
-<p><code>/health</code>、<code>/covers/*</code>、<code>/favicon.svg</code> 与静态资源无需认证。其余 <code>/api/*</code> 需要 API 密钥，支持以下任一方式：</p>
-<ul>
-  <li><code>X-API-Key: &lt;key&gt;</code></li>
-  <li><code>Authorization: Bearer &lt;key&gt;</code></li>
-  <li>查询参数 <code>?api_key=&lt;key&gt;</code></li>
-  <li>控制台登录后的会话 Cookie</li>
-</ul>
-<pre><code>curl -H "X-API-Key: admin@cover" http://localhost:8387/api/v1/stats</code></pre>
-<p>密钥缺失或错误返回 HTTP 403；登录接口错误返回 HTTP 401。控制台页面在未登录时返回登录页。</p>
-
-<h2>接口一览</h2>
-<table>
-  <thead><tr><th>方法</th><th>路径</th><th>说明</th></tr></thead>
-  <tbody>
-    <tr><td>GET</td><td><code>/api/v1/health</code></td><td>运行状态与库存统计</td></tr>
-    <tr><td>GET</td><td><code>/api/v1/covers/lookup</code></td><td>按艺人、专辑查找封面</td></tr>
-    <tr><td>POST</td><td><code>/api/v1/covers</code></td><td>上传封面</td></tr>
-    <tr><td>GET</td><td><code>/covers/&lt;hash&gt;.jpg</code></td><td>读取缩略图</td></tr>
-    <tr><td>GET</td><td><code>/covers/&lt;hash&gt;.&lt;ext&gt;</code></td><td>读取原图</td></tr>
-    <tr><td>DELETE</td><td><code>/api/v1/covers/&lt;hash&gt;</code></td><td>删除封面</td></tr>
-    <tr><td>GET</td><td><code>/api/v1/stats</code></td><td>累计统计</td></tr>
-    <tr><td>GET</td><td><code>/api/logs</code></td><td>请求日志</td></tr>
-  </tbody>
-</table>
-
-<h2>健康检查</h2>
-<p>字段示例，数值随库存变化：</p>
-<pre><code>GET /api/v1/health
-
-{
-  "ok": true,
-  "version": "$serviceVersion",
-  "covers": 0,
-  "bytes": 0
-}</code></pre>
-
-<h2>查找封面</h2>
-<pre><code>GET /api/v1/covers/lookup?artist=坂本龍一&amp;album=async&amp;size=512</code></pre>
-<p><code>size</code> 可取 <code>200</code>、<code>512</code> 或 <code>original</code>，默认 <code>512</code>。命中返回 200：</p>
-<pre><code>{
-  "ok": true,
-  "hit": true,
-  "hash": "0f1e2d…",
-  "url": "http://localhost:8387/covers/0f1e2d….jpg?size=512",
-  "size": 512,
-  "width": 1200,
-  "height": 1200,
-  "updatedAt": "2026-01-01T00:00:00.000Z"
-}</code></pre>
-<p>未命中返回 404：</p>
-<pre><code>{"ok": true, "hit": false}</code></pre>
-
-<h2>上传封面</h2>
-<pre><code>curl -X POST "http://localhost:8387/api/v1/covers?artist=坂本龍一&amp;album=async" \\
-  -H "X-API-Key: admin@cover" \\
-  -H "Content-Type: image/jpeg" \\
-  --data-binary @cover.jpg</code></pre>
-<p>首次写入返回 201，同一键已有封面时返回 200 且不覆盖；<code>force=1</code> 时替换。<code>size</code> 决定响应 <code>url</code> 指向的版本，默认 512。原图按上传尺寸保存，只剥离 EXIF/GPS/ICC 等元数据；另生成 200 与 512 两档等比缩略图。</p>
-<pre><code>{
-  "ok": true,
-  "hit": false,
-  "hash": "0f1e2d…",
-  "url": "http://localhost:8387/covers/0f1e2d….jpg?size=512",
-  "width": 1200,
-  "height": 1200
-}</code></pre>
-
-<h2>读取图片</h2>
-<pre><code>GET /covers/0f1e2d….jpg?size=200
-GET /covers/0f1e2d….jpg?size=512
-GET /covers/0f1e2d….png</code></pre>
-<p>缩略图走 <code>.jpg</code>，原图使用上传时的扩展名（<code>.jpg</code>、<code>.png</code>、<code>.webp</code>）。响应带 <code>ETag</code> 与 <code>Cache-Control: public, max-age=31536000, immutable</code>；<code>If-None-Match</code> 匹配时返回 304。路径只接受小写 64 位十六进制哈希，其他路径一律 404。</p>
-
-<h2>删除封面</h2>
-<pre><code>curl -X DELETE "http://localhost:8387/api/v1/covers/0f1e2d…" \\
-  -H "X-API-Key: admin@cover"
-
-{"ok": true}</code></pre>
-
-<h2>统计</h2>
-<pre><code>GET /api/v1/stats
-
-{
-  "ok": true,
-  "covers": 0,
-  "bytes": 0,
-  "lookup": 0,
-  "hit": 0,
-  "upload": 0
-}</code></pre>
-<p><code>lookup</code> 与 <code>hit</code> 按查找请求累计；<code>upload</code> 按上传请求累计。</p>
-
-<h2>错误</h2>
-<p>错误响应同时包含文档约定的 <code>error</code> 对象与兼容字段：</p>
-<pre><code>{
-  "ok": false,
-  "error": {"code": "invalid_image", "message": "unsupported image type"},
-  "code": 415,
-  "msg": "unsupported image type",
-  "body": null
-}</code></pre>
-<table>
-  <thead><tr><th>错误码</th><th>HTTP</th><th>场景</th></tr></thead>
-  <tbody>
-    <tr><td><code>invalid_key</code></td><td>400</td><td>艺人与专辑同时为空</td></tr>
-    <tr><td><code>invalid_size</code></td><td>400</td><td>不支持的尺寸</td></tr>
-    <tr><td><code>invalid_image</code></td><td>415</td><td>格式不是 JPEG / PNG / WebP</td></tr>
-    <tr><td><code>too_large</code></td><td>413</td><td>超过单张上传上限</td></tr>
-    <tr><td><code>decode_failed</code></td><td>422</td><td>图片无法解码或尺寸过小</td></tr>
-    <tr><td><code>not_found</code></td><td>404</td><td>封面不存在</td></tr>
-    <tr><td><code>unauthorized</code></td><td>403</td><td>密钥缺失或错误</td></tr>
-    <tr><td><code>rate_limited</code></td><td>429</td><td>请求过于频繁，响应带 Retry-After</td></tr>
-    <tr><td><code>internal</code></td><td>500</td><td>服务内部错误</td></tr>
-  </tbody>
-</table>
-
-<h2>限制</h2>
-<ul>
-  <li>单张上传最大 5 MiB；库容量默认 2 GiB，超出后优先淘汰最久未使用的封面。</li>
-  <li>接受 JPEG、PNG、WebP；WebP 原图会以 PNG 保存。</li>
-  <li>元数据（EXIF、GPS、ICC）在服务端重新编码时丢弃。</li>
-  <li>索引只保存密钥与封面的哈希，不保存艺人或专辑原文。</li>
-</ul>
+<div class="docs-toolbar">
+  <div class="segmented" id="docs-mode" role="tablist" aria-label="文档视图">
+    <button type="button" class="active" data-mode="render">${uiIcon('eye')}预览</button>
+    <button type="button" data-mode="source">${uiIcon('code')}原文</button>
+  </div>
+  <div class="toolbar-right">
+    <button class="btn btn-secondary btn-sm" type="button" id="copy-markdown">
+      ${uiIcon('copy')}<span>复制 Markdown</span>
+    </button>
+    <a class="btn btn-ghost btn-sm" href="/docs?raw=1" target="_blank" rel="noopener">
+      ${uiIcon('external')}<span>原始文件</span>
+    </a>
+  </div>
 </div>
+<div class="docs-layout" id="docs-layout">
+  <aside class="docs-toc" aria-label="目录">
+    <p class="docs-toc-title">目录</p>
+    <nav class="docs-toc-list" id="docs-toc"></nav>
+  </aside>
+  <div class="docs-content">
+    <article class="markdown-body" id="docs-rendered"></article>
+    <pre class="markdown-source" id="docs-source-view" hidden></pre>
+  </div>
+</div>
+<script type="application/json" id="docs-source">${_jsonForScript(markdown)}</script>
 ''';
+
+String _jsonForScript(Object? value) =>
+    jsonEncode(value).replaceAll('<', r'\u003c').replaceAll('>', r'\u003e');
 
 String _mib(int bytes) {
   final mib = bytes / (1024 * 1024);
@@ -610,5 +511,304 @@ const String manageJs = r'''
 
   loadList();
   loadStats();
+})();
+''';
+
+
+/// Page script, served as `/assets/docs.js`.
+///
+/// A small Markdown renderer: headings, tables, fenced code, lists, quotes,
+/// links and inline marks are all the API document needs, and it avoids a
+/// runtime dependency on a Markdown library.
+const String docsJs = r'''
+(function () {
+  'use strict';
+  const L = window.Lain;
+  const { $, $$, escapeHtml, toast, copyText } = L;
+  const source = JSON.parse($('#docs-source').textContent || '""').replace(/\r\n?/g, '\n');
+  const rendered = $('#docs-rendered');
+  const rawView = $('#docs-source-view');
+  const toc = $('#docs-toc');
+  const layout = $('#docs-layout');
+  let mode = 'render';
+
+  function escapeAttr(value) {
+    return escapeHtml(value).replace(/`/g, '&#96;');
+  }
+
+  // The manual escapes `<hash>` as `&lt;hash&gt;` so it survives GitHub's
+  // renderer; decoding here keeps both the text and the heading anchors right.
+  function decodeEntities(text) {
+    return String(text).replace(/&(lt|gt|amp|quot|apos|nbsp);/g, (_, name) => ({
+      lt: '<', gt: '>', amp: '&', quot: '"', apos: "'", nbsp: ' '
+    })[name]);
+  }
+
+  function slugify(text) {
+    return String(text)
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s-]/gu, '')
+      .trim()
+      .replace(/\s/g, '-');
+  }
+
+  function inline(text) {
+    const codes = [];
+    let value = String(text).replace(/`([^`]+)`/g, (_, code) => {
+      codes.push(code);
+      return '\u0000CODE' + (codes.length - 1) + '\u0000';
+    });
+    value = escapeHtml(decodeEntities(value));
+    value = value.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (match, label, url) => {
+      const external = /^https?:\/\//i.test(url);
+      return '<a href="' + escapeAttr(url) + '"' +
+        (external ? ' target="_blank" rel="noopener"' : '') + '>' + label + '</a>';
+    });
+    value = value.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    value = value.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
+    value = value.replace(/\u0000CODE(\d+)\u0000/g, (_, index) =>
+      '<code>' + escapeHtml(codes[Number(index)]) + '</code>');
+    return value;
+  }
+
+  function codeBlock(language, body) {
+    const lang = language || 'text';
+    return '<div class="code-block"><div class="code-head"><span class="code-lang">' +
+      escapeHtml(lang) + '</span><button class="code-copy" type="button" data-code-copy>复制</button></div>' +
+      '<pre><code>' + escapeHtml(body) + '</code></pre></div>';
+  }
+
+  function splitRow(line) {
+    let value = line.trim();
+    if (value.startsWith('|')) value = value.slice(1);
+    if (value.endsWith('|')) value = value.slice(0, -1);
+    return value.split('|').map((cell) => cell.trim());
+  }
+
+  function isTableSeparator(line) {
+    return /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(line);
+  }
+
+  function renderTable(lines, start) {
+    const header = splitRow(lines[start]);
+    const separator = splitRow(lines[start + 1]);
+    const aligns = separator.map((cell) => {
+      const left = cell.startsWith(':');
+      const right = cell.endsWith(':');
+      return left && right ? 'center' : right ? 'right' : left ? 'left' : '';
+    });
+    let index = start + 2;
+    const rows = [];
+    while (index < lines.length && lines[index].trim() && lines[index].includes('|')) {
+      rows.push(splitRow(lines[index]));
+      index++;
+    }
+    const cell = (tag, value, columnIndex) => {
+      const align = aligns[columnIndex];
+      return '<' + tag + (align ? ' style="text-align:' + align + '"' : '') + '>' + inline(value) + '</' + tag + '>';
+    };
+    let html = '<table><thead><tr>';
+    header.forEach((value, columnIndex) => { html += cell('th', value, columnIndex); });
+    html += '</tr></thead><tbody>';
+    rows.forEach((row) => {
+      html += '<tr>';
+      header.forEach((_, columnIndex) => { html += cell('td', row[columnIndex] || '', columnIndex); });
+      html += '</tr>';
+    });
+    html += '</tbody></table>';
+    return { html, next: index };
+  }
+
+  function isBlockStart(lines, index) {
+    const line = lines[index];
+    if (!line.trim()) return true;
+    if (/^\s*```/.test(line)) return true;
+    if (/^\s{0,3}#{1,6}\s+/.test(line)) return true;
+    if (/^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/.test(line)) return true;
+    if (/^\s*>/.test(line)) return true;
+    if (/^\s*(?:[-*+]|\d+\.)\s+/.test(line)) return true;
+    if (line.includes('|') && index + 1 < lines.length && isTableSeparator(lines[index + 1])) return true;
+    return false;
+  }
+
+  function renderMarkdown(text) {
+    const lines = text.split('\n');
+    const headings = [];
+    let html = '';
+    let index = 0;
+    while (index < lines.length) {
+      const line = lines[index];
+      if (!line.trim()) { index++; continue; }
+
+      const fence = line.match(/^\s*```\s*([^\s`]*)\s*$/);
+      if (fence) {
+        const language = fence[1] || '';
+        const body = [];
+        index++;
+        while (index < lines.length && !/^\s*```\s*$/.test(lines[index])) {
+          body.push(lines[index]);
+          index++;
+        }
+        index++;
+        html += codeBlock(language, body.join('\n'));
+        continue;
+      }
+
+      const heading = line.match(/^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/);
+      if (heading) {
+        const level = heading[1].length;
+        const title = decodeEntities(heading[2].trim());
+        const id = slugify(title);
+        headings.push({ level, id, title });
+        html += '<h' + level + ' id="' + escapeAttr(id) + '"><span class="heading-text">' + inline(title) +
+          '</span><a class="heading-anchor" href="#' + escapeAttr(id) + '" aria-hidden="true">#</a></h' + level + '>';
+        index++;
+        continue;
+      }
+
+      if (/^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/.test(line)) {
+        html += '<hr>';
+        index++;
+        continue;
+      }
+
+      if (line.includes('|') && index + 1 < lines.length && isTableSeparator(lines[index + 1])) {
+        const table = renderTable(lines, index);
+        html += table.html;
+        index = table.next;
+        continue;
+      }
+
+      if (/^\s*>/.test(line)) {
+        const quote = [];
+        while (index < lines.length && /^\s*>/.test(lines[index])) {
+          quote.push(lines[index].replace(/^\s*>\s?/, ''));
+          index++;
+        }
+        html += '<blockquote><p>' + inline(quote.join(' ')) + '</p></blockquote>';
+        continue;
+      }
+
+      if (/^\s*(?:[-*+]|\d+\.)\s+/.test(line)) {
+        const ordered = /^\s*\d+\./.test(line);
+        const items = [];
+        while (index < lines.length) {
+          const item = lines[index].match(/^\s*(?:[-*+]|\d+\.)\s+(.*)$/);
+          if (!item) break;
+          let body = item[1].trim();
+          index++;
+          while (index < lines.length && lines[index].trim() && !isBlockStart(lines, index)) {
+            body += ' ' + lines[index].trim();
+            index++;
+          }
+          items.push(body);
+        }
+        html += '<' + (ordered ? 'ol' : 'ul') + '>' +
+          items.map((item) => '<li>' + inline(item) + '</li>').join('') +
+          '</' + (ordered ? 'ol' : 'ul') + '>';
+        continue;
+      }
+
+      const paragraph = [];
+      while (index < lines.length && !isBlockStart(lines, index)) {
+        paragraph.push(lines[index].trim());
+        index++;
+      }
+      if (paragraph.length) {
+        html += '<p>' + inline(paragraph.join(' ')) + '</p>';
+      } else {
+        index++;
+      }
+    }
+    return { html, headings };
+  }
+
+  function buildToc(headings) {
+    const useful = headings.filter((heading) => heading.level === 2 || heading.level === 3);
+    toc.innerHTML = useful.map((heading) =>
+      '<a class="depth-' + heading.level + '" href="#' + escapeAttr(heading.id) + '" data-target="' +
+      escapeAttr(heading.id) + '">' + escapeHtml(heading.title) + '</a>').join('');
+  }
+
+  function applyMode(next) {
+    mode = next;
+    $$('#docs-mode button').forEach((button) => button.classList.toggle('active', button.dataset.mode === next));
+    if (next === 'source') {
+      rawView.textContent = source;
+      rawView.hidden = false;
+      rendered.hidden = true;
+      layout.classList.add('source-mode');
+      toc.parentElement.hidden = true;
+    } else {
+      rawView.hidden = true;
+      rendered.hidden = false;
+      layout.classList.remove('source-mode');
+      toc.parentElement.hidden = false;
+    }
+  }
+
+  try {
+    const result = renderMarkdown(source);
+    rendered.innerHTML = result.html;
+    buildToc(result.headings);
+  } catch (error) {
+    rendered.innerHTML = '<p style="color:var(--danger)">Markdown 渲染失败：' + escapeHtml(error.message) + '</p>';
+  }
+
+  $('#docs-mode').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-mode]');
+    if (button) applyMode(button.dataset.mode);
+  });
+  $('#copy-markdown').addEventListener('click', async () => {
+    const ok = await copyText(source);
+    toast(ok ? '已复制 Markdown 原文' : '复制失败', ok ? 'success' : 'error');
+  });
+  rendered.addEventListener('click', async (event) => {
+    const button = event.target.closest('[data-code-copy]');
+    if (!button) return;
+    const code = button.closest('.code-block').querySelector('code');
+    if (!code) return;
+    const ok = await copyText(code.textContent);
+    toast(ok ? '已复制代码' : '复制失败', ok ? 'success' : 'error');
+  });
+
+  // Keep the table of contents in sync with the article.
+  const headingNodes = $$('#docs-rendered h2, #docs-rendered h3');
+  const links = $$('#docs-toc a');
+  function updateActiveToc() {
+    if (mode !== 'render' || !headingNodes.length) return;
+    let active = null;
+    const threshold = 150;
+    for (const heading of headingNodes) {
+      if (heading.getBoundingClientRect().top <= threshold) active = heading.id;
+      else break;
+    }
+    links.forEach((link) => link.classList.toggle('active', link.dataset.target === active));
+  }
+  let ticking = false;
+  window.addEventListener('scroll', () => {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => { ticking = false; updateActiveToc(); });
+  }, { passive: true });
+  updateActiveToc();
+
+  // Turn literal Markdown link targets into real smooth anchors.
+  rendered.addEventListener('click', (event) => {
+    const anchor = event.target.closest('a[href^="#"]');
+    if (!anchor) return;
+    const id = anchor.getAttribute('href').slice(1);
+    const target = document.getElementById(id);
+    if (!target) return;
+    event.preventDefault();
+    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    history.replaceState(null, '', '#' + id);
+  });
+
+  // Deep links open in the rendered view at the right heading.
+  if (location.hash) {
+    const target = document.getElementById(location.hash.slice(1));
+    if (target) setTimeout(() => target.scrollIntoView({ block: 'start' }), 120);
+  }
 })();
 ''';

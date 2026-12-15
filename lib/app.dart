@@ -102,12 +102,13 @@ class LainCoverApi {
     router.get('/assets/home.js', (_) => _asset(homeJs, 'text/javascript'));
     router.get('/assets/manage.js', (_) => _asset(manageJs, 'text/javascript'));
     router.get('/assets/logs.js', (_) => _asset(logsJs, 'text/javascript'));
+    router.get('/assets/docs.js', (_) => _asset(docsJs, 'text/javascript'));
     router.get('/favicon.svg', (_) => _asset(faviconSvg, 'image/svg+xml'));
     router.get('/assets/favicon.svg', (_) => _asset(faviconSvg, 'image/svg+xml'));
 
     router.get('/', (Request request) => _page(request, () => _html(renderHomePage())));
     router.get('/manage', (Request request) => _page(request, () => _html(renderManagePage(maxUploadBytes: config.maxUploadBytes))));
-    router.get('/docs', (Request request) => _page(request, () => _html(renderDocsPage())));
+    router.get('/docs', _docsPage);
     router.get('/logs', (Request request) => _page(request, () => _html(_logsPage())));
 
     router.all('/<ignored|.*>', _notFound);
@@ -138,6 +139,32 @@ class LainCoverApi {
       return '/';
     }
     return uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
+  }
+
+  /// `/docs` renders the manual from `docs/API.md`; `/docs?raw=1` serves the
+  /// Markdown itself so the page can offer a copy/download link.
+  Response _docsPage(Request request) {
+    final file = File('docs/API.md');
+    if (!file.existsSync()) {
+      return Response.notFound(
+        'API 文档位于仓库的 docs/API.md',
+        headers: {'content-type': 'text/plain; charset=utf-8'},
+      );
+    }
+    final markdown = file.readAsStringSync();
+    if (kit.param(request, 'raw') == '1') {
+      return _page(
+        request,
+        () => Response.ok(
+          markdown,
+          headers: {
+            'content-type': 'text/markdown; charset=utf-8',
+            'cache-control': 'no-cache',
+          },
+        ),
+      );
+    }
+    return _page(request, () => _html(renderDocsPage(markdown: markdown)));
   }
 
   String _logsPage() => '''
