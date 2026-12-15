@@ -52,7 +52,7 @@ String _shell({
 </head>
 <body>
 ${renderHeader(active: active, trailing: '<span class="status-pill">v$serviceVersion</span>')}
-<main class="container container-wide page-pad">
+<main class="container container-wide page-pad" data-page="$active">
 $body
 </main>
 ${renderFooter()}

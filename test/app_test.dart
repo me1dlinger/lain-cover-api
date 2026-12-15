@@ -132,25 +132,42 @@ void main() {
       }
     });
 
-    test('the page gate renders the login page, not the console', () async {
-      final anonymous = await ctx.handler(get('/'));
-      expect(anonymous.statusCode, 200);
-      final html = await anonymous.readAsString();
-      expect(html, contains('登录'));
-      expect(html, contains('/api/auth/login'));
-      expect(html, isNot(contains('封面检索')));
-
-      for (final page in ['/manage', '/logs', '/docs']) {
-        final response = await ctx.handler(get(page));
-        expect(response.statusCode, 200, reason: page);
-        expect(await response.readAsString(), contains('登录'), reason: page);
+    test('every page shows the login card without a session', () async {
+      for (final path in ['/', '/manage', '/logs', '/docs']) {
+        final response = await ctx.handler(get(path));
+        expect(response.statusCode, 200, reason: path);
+        expect(response.headers['content-type'], contains('text/html'), reason: path);
+        final html = await response.readAsString();
+        expect(html, contains('id="login-form"'), reason: path);
+        expect(html, contains('/api/auth/login'), reason: path);
+        expect(html, isNot(contains('data-page=')), reason: path);
       }
+    });
 
+    test('a session opens every page without a key field', () async {
       final cookie = await loginCookie(ctx);
-      final console = await ctx.handler(get('/', headers: {'cookie': cookie}));
-      final consoleHtml = await console.readAsString();
-      expect(consoleHtml, contains('封面检索'));
-      expect(consoleHtml, isNot(contains('登录 · Lain Cover')));
+      const markers = {
+        '/': 'data-page="home"',
+        '/manage': 'data-page="manage"',
+        '/logs': 'data-page="logs"',
+        '/docs': 'data-page="docs"',
+      };
+      for (final entry in markers.entries) {
+        final response = await ctx.handler(get(entry.key, headers: {'cookie': cookie}));
+        expect(response.statusCode, 200, reason: entry.key);
+        final html = await response.readAsString();
+        expect(html, contains(entry.value), reason: entry.key);
+        expect(html, isNot(contains('id="login-form"')), reason: entry.key);
+        expect(html, isNot(contains('id="api-key"')), reason: entry.key);
+        expect(html, isNot(contains('localStorage')), reason: entry.key);
+      }
+    });
+
+    test('the login card keeps the requested path and query', () async {
+      final response = await ctx.handler(get('/logs', query: {'status': '2xx'}));
+      final html = await response.readAsString();
+      expect(html, contains('id="login-form"'));
+      expect(html, contains(r'var target = "/logs?status=2xx";'));
     });
 
     test('the login page neutralises hostile return targets', () async {

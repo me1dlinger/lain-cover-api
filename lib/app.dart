@@ -105,10 +105,10 @@ class LainCoverApi {
     router.get('/favicon.svg', (_) => _asset(faviconSvg, 'image/svg+xml'));
     router.get('/assets/favicon.svg', (_) => _asset(faviconSvg, 'image/svg+xml'));
 
-    router.get('/', (Request request) => _page(request, renderHomePage()));
-    router.get('/manage', (Request request) => _page(request, renderManagePage(maxUploadBytes: config.maxUploadBytes)));
-    router.get('/docs', (Request request) => _page(request, renderDocsPage()));
-    router.get('/logs', (Request request) => _page(request, _logsPage()));
+    router.get('/', (Request request) => _page(request, () => _html(renderHomePage())));
+    router.get('/manage', (Request request) => _page(request, () => _html(renderManagePage(maxUploadBytes: config.maxUploadBytes))));
+    router.get('/docs', (Request request) => _page(request, () => _html(renderDocsPage())));
+    router.get('/logs', (Request request) => _page(request, () => _html(_logsPage())));
 
     router.all('/<ignored|.*>', _notFound);
 
@@ -119,15 +119,25 @@ class LainCoverApi {
         .addHandler(router.call);
   }
 
-  Response _page(Request request, String html) {
+  /// Pages are gated on the server: without a valid session the visitor gets
+  /// the login card instead of a flash of the console underneath it.
+  Response _page(Request request, Response Function() render) {
     if (!auth.isAuthenticated(request)) {
-      return _html(renderLoginPage(returnTo: request.requestedUri.path));
+      return _html(renderLoginPage(returnTo: _returnTarget(request)));
     }
-    final response = _html(html);
+    final response = render();
     final cookies = auth.renewalCookies(request);
     return cookies.isEmpty
         ? response
         : response.change(headers: {'set-cookie': cookies});
+  }
+
+  String _returnTarget(Request request) {
+    final uri = request.requestedUri;
+    if (uri.path.isEmpty) {
+      return '/';
+    }
+    return uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
   }
 
   String _logsPage() => '''
@@ -144,7 +154,7 @@ class LainCoverApi {
 </head>
 <body>
 ${renderHeader(active: 'logs', trailing: '<span class="status-pill">v$serviceVersion</span>')}
-<main class="container container-wide page-pad">
+<main class="container container-wide page-pad" data-page="logs">
 ${logsPanel()}
 </main>
 ${renderFooter()}

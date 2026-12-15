@@ -164,7 +164,10 @@ String get appJs => r'''
   }
 
   async function requestJSON(path, options, params) {
-    const response = await fetch(buildQuery(path, params), options || {});
+    const response = await fetch(
+      buildQuery(path, params),
+      Object.assign({ credentials: 'same-origin' }, options || {})
+    );
     let payload = null;
     try {
       payload = await response.json();
