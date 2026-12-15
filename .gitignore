@@ -1,0 +1,18 @@
+# Dart
+.dart_tool/
+.packages
+build/
+pubspec.lock
+
+# Runtime data (index, covers, request logs)
+data/
+config.json
+
+# Editor / OS
+.idea/
+.vscode/
+.DS_Store
+*.iml
+
+# Local artefacts
+*.log

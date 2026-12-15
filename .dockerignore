@@ -1,0 +1,15 @@
+.git/
+.dart_tool/
+**/.dart_tool/
+test/
+.github/
+tool/
+docs/
+
+# The image only needs the compiled binary.
+build/*
+!build/lain_cover_api-*
+
+# Runtime data is created inside the container.
+data/
+config.json
