@@ -285,6 +285,7 @@ String _mib(int bytes) {
 /// Search page script. Data comes from `GET /api/covers`.
 const String homeJs = r'''
 (function () {
+  var L = window.Lain;
   var grid = document.getElementById('cover-results');
   var countNode = document.getElementById('result-count');
   var rangeNode = document.getElementById('cover-range');
@@ -404,6 +405,7 @@ const String homeJs = r'''
 /// Management page script. Upload, delete and statistics.
 const String manageJs = r'''
 (function () {
+  var L = window.Lain;
   var list = document.getElementById('manage-list');
   var countNode = document.getElementById('manage-count');
   var rangeNode = document.getElementById('manage-range');
