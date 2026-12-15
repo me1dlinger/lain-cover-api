@@ -14,7 +14,7 @@ A cover cache service that stores album art keyed by artist and album, generates
 - Stores the pixel-identical original at its upload size (only EXIF/GPS/ICC metadata is removed) and generates aspect-preserving 200 and 512 pixel JPEG thumbnails.
 - Content addressing: `/covers/<sha256>.jpg?size=200|512|original`, cached as immutable for one year.
 - Evicts the least recently used covers when the library reaches its size limit.
-- Console: cover search, upload and delete, size and daily upload statistics, request log, API docs.
+- Console: a list deduplicated by hash that shows the album name and clickable artist tags, plus upload, delete, size and daily upload statistics, the request log and the API manual.
 - Every page is checked on the server against the login cookie and returns the login page otherwise.
 
 ## Quick start

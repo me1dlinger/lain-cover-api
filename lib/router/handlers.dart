@@ -200,8 +200,8 @@ class CoverHandlers {
       return gate;
     }
     final hash = kit.param(request, 'hash');
-    final artist = kit.param(request, 'artist');
-    final album = kit.param(request, 'album');
+    final artistTag = _tagParam(request, 'artistTag', 'artist');
+    final albumTag = _tagParam(request, 'albumTag', 'album');
     final limit = kit.intParam(
       request,
       'limit',
@@ -217,34 +217,46 @@ class CoverHandlers {
       max: 1 << 30,
     );
     final baseUrl = baseUrlFor(request);
-    final records = service.listCovers(
+    final images = service.listImages(
       hash: hash,
-      artist: artist,
-      album: album,
+      artistTag: artistTag,
+      albumTag: albumTag,
       limit: limit,
       offset: offset,
     );
-    final total = service.countCovers(hash: hash, artist: artist, album: album);
-    final items = records
+    final total = service.countImages(
+      hash: hash,
+      artistTag: artistTag,
+      albumTag: albumTag,
+    );
+    final items = images
         .map(
-          (record) => {
-            'hash': record.hash,
-            'width': record.width,
-            'height': record.height,
-            'bytes': record.bytes,
-            'hits': record.hits,
-            'createdAt': record.createdAt.toIso8601String(),
-            'updatedAt': record.updatedAt.toIso8601String(),
-            'usedAt': record.usedAt.toIso8601String(),
+          (image) => {
+            'hash': image.hash,
+            'width': image.width,
+            'height': image.height,
+            'bytes': image.bytes,
+            'hits': image.hits,
+            'keys': image.keys,
+            'artists': [
+              for (final label in service.artistsFor(image.hash))
+                label.toJson(),
+            ],
+            'albums': [
+              for (final label in service.albumsFor(image.hash)) label.toJson(),
+            ],
+            'createdAt': image.createdAt.toIso8601String(),
+            'updatedAt': image.updatedAt.toIso8601String(),
+            'usedAt': image.usedAt.toIso8601String(),
             'urls': {
               'original': _coverUrl(
                 baseUrl,
-                record.hash,
+                image.hash,
                 'original',
-                record.originalExt,
+                image.originalExt,
               ),
               for (final size in config.thumbSizes)
-                '$size': _coverUrl(baseUrl, record.hash, '$size', null),
+                '$size': _coverUrl(baseUrl, image.hash, '$size', null),
             },
           },
         )
@@ -258,6 +270,15 @@ class CoverHandlers {
       }),
       status: 200,
     );
+  }
+
+  /// Accepts either a 64-hex tag or plain text for a console filter.
+  String? _tagParam(Request request, String tagName, String textName) {
+    final raw = kit.param(request, tagName)?.trim().toLowerCase() ?? '';
+    if (RegExp(r'^[0-9a-f]{64}$').hasMatch(raw)) {
+      return raw;
+    }
+    return service.tagFor(kit.param(request, textName));
   }
 
   Response consoleStats(Request request) {

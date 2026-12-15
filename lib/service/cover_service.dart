@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 
 import '../app_config.dart';
+import '../model/cover_image.dart';
 import '../model/cover_key.dart';
 import '../model/cover_record.dart';
 import '../shared/service_info.dart';
@@ -265,6 +266,8 @@ class CoverService {
           height: processed.height,
           bytes: processed.bytes,
           originalExt: processed.originalExt,
+          artistText: _label(artist),
+          albumText: _label(album),
         );
       } else {
         final oldHash = existing.hash;
@@ -277,6 +280,8 @@ class CoverService {
           height: processed.height,
           bytes: processed.bytes,
           originalExt: processed.originalExt,
+          artistText: _label(artist),
+          albumText: _label(album),
         );
         if (oldHash != processed.hash && store.rowsForHash(oldHash).isEmpty) {
           store.deleteFiles(oldHash);
@@ -427,50 +432,43 @@ class CoverService {
     };
   }
 
-  List<CoverRecord> listCovers({
+  List<CoverImage> listImages({
     String? hash,
-    String? artist,
-    String? album,
+    String? artistTag,
+    String? albumTag,
     int limit = 60,
     int offset = 0,
-  }) {
-    final prefix = _hashPrefix(hash);
-    final artistTag =
-        artist != null && normalizeKeyPart(artist).isNotEmpty
-        ? _tag(normalizeKeyPart(artist))
-        : null;
-    final albumTag =
-        album != null && normalizeKeyPart(album).isNotEmpty
-        ? _tag(normalizeKeyPart(album))
-        : null;
-    if (prefix == null && artistTag == null && albumTag == null) {
-      return store.list(limit: limit, offset: offset);
-    }
-    return store.list(
-      hashPrefix: prefix,
-      artistTag: artistTag,
-      albumTag: albumTag,
-      limit: limit,
-      offset: offset,
-    );
+  }) => store.listImages(
+    hashPrefix: _hashPrefix(hash),
+    artistTag: artistTag,
+    albumTag: albumTag,
+    limit: limit,
+    offset: offset,
+  );
+
+  int countImages({String? hash, String? artistTag, String? albumTag}) =>
+      store.countImages(
+        hashPrefix: _hashPrefix(hash),
+        artistTag: artistTag,
+        albumTag: albumTag,
+      );
+
+  /// Stable tag for a console filter value, or null when it is empty.
+  String? tagFor(String? value) {
+    final normalized = normalizeKeyPart(value ?? '');
+    return normalized.isEmpty ? null : _tag(normalized);
   }
 
-  int countCovers({String? hash, String? artist, String? album}) {
-    final prefix = _hashPrefix(hash);
-    final artistTag =
-        artist != null && normalizeKeyPart(artist).isNotEmpty
-        ? _tag(normalizeKeyPart(artist))
-        : null;
-    final albumTag =
-        album != null && normalizeKeyPart(album).isNotEmpty
-        ? _tag(normalizeKeyPart(album))
-        : null;
-    return store.count(
-      hashPrefix: prefix,
-      artistTag: artistTag,
-      albumTag: albumTag,
-    );
-  }
+  List<CoverLabel> artistsFor(String hash) => store.artistsForHash(hash);
+
+  List<CoverLabel> albumsFor(String hash) => store.albumsForHash(hash);
+
+  /// Fills display names for keys that predate the label columns, from the
+  /// upload requests still kept in the request log.
+  int backfillLabels(Map<String, (String, String)> byKeyHash) =>
+      store.applyLabels(byKeyHash);
+
+  bool get needsLabelBackfill => store.hasMissingLabels();
 
   String? _hashPrefix(String? raw) {
     final value = raw?.trim().toLowerCase();
@@ -484,6 +482,10 @@ class CoverService {
     }
     return value.length > 64 ? value.substring(0, 64) : value;
   }
+
+  /// Display text as uploaded: trimmed and collapsed, but not lower-cased.
+  String _label(String? value) =>
+      (value ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
 
   String _tag(String normalized) =>
       sha256.convert(utf8.encode(normalized)).toString();

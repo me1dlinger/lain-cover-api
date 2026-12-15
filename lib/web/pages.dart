@@ -76,7 +76,13 @@ String _homeBody() => '''
   </div>
 </section>
 <section class="panel">
-  <div class="panel-head"><h2>查找</h2><span class="hint" id="result-count">—</span></div>
+  <div class="panel-head">
+    <h2>查找</h2>
+    <div class="head-meta">
+      <button class="filter-chip" type="button" id="result-filter" hidden></button>
+      <span class="hint" id="result-count">—</span>
+    </div>
+  </div>
   <form class="search-form" id="search-form">
     <label class="field"><span class="field-label">艺人</span>
       <input class="input" name="artist" placeholder="例如 坂本龍一" autocomplete="off">
@@ -181,7 +187,13 @@ String _manageBody(int maxUploadBytes, Map<String, Object?>? stats) {
   <div class="daily-chart" id="daily-chart">$bars</div>
 </section>
 <section class="panel section-gap">
-  <div class="panel-head"><h2>已存封面</h2><span class="hint" id="manage-count">${stats == null ? '—' : '共 ${_formatNumber(covers)} 张'}</span></div>
+  <div class="panel-head">
+    <h2>已存封面</h2>
+    <div class="head-meta">
+      <button class="filter-chip" type="button" id="manage-filter" hidden></button>
+      <span class="hint" id="manage-count">${stats == null ? '—' : '共 ${_formatNumber(covers)} 张'}</span>
+    </div>
+  </div>
   <div class="manage-list" id="manage-list"></div>
   <div class="cover-toolbar section-gap">
     <span class="hint" id="manage-range"></span>
@@ -288,7 +300,8 @@ const String homeJs = r'''
   var next = document.getElementById('next');
   var form = document.getElementById('search-form');
   var reset = document.getElementById('reset');
-  var state = { artist: '', album: '', hash: '', limit: 24, offset: 0, total: 0, loading: false };
+  var filter = document.getElementById('result-filter');
+  var state = { artist: '', album: '', hash: '', artistTag: '', artistName: '', limit: 24, offset: 0, total: 0, loading: false };
 
   function esc(value) { return L.escapeHtml(String(value == null ? '' : value)); }
   function fact(label, value) { return '<div><dt>' + esc(label) + '</dt><dd>' + esc(value) + '</dd></div>'; }
@@ -298,7 +311,26 @@ const String homeJs = r'''
     if (state.artist) out.artist = state.artist;
     if (state.album) out.album = state.album;
     if (state.hash) out.hash = state.hash;
+    if (state.artistTag) out.artistTag = state.artistTag;
     return out;
+  }
+
+  function labelName(label) {
+    return label && label.name ? label.name : '#' + String((label && label.tag) || '').slice(0, 8);
+  }
+
+  function albumLine(item) {
+    var names = (item.albums || []).map(labelName);
+    return names.length ? '<div class="cover-album">' + esc(names.join('、')) + '</div>' : '';
+  }
+
+  function tagList(item) {
+    var chips = (item.artists || []).map(function (label) {
+      var name = labelName(label);
+      return '<button class="tag" type="button" data-artist-tag="' + esc(label.tag) + '"' +
+        ' data-artist-name="' + esc(name) + '">' + esc(name) + '</button>';
+    });
+    return chips.length ? '<div class="tag-list">' + chips.join('') + '</div>' : '';
   }
 
   function card(item) {
@@ -311,8 +343,10 @@ const String homeJs = r'''
         '<img src="' + esc(thumb) + '" alt="" loading="lazy">' +
       '</a>' +
       '<div class="cover-body">' +
-        '<a class="cover-hash" href="' + esc(full) + '" target="_blank" rel="noopener" title="' + esc(item.hash) + '">' +
-          esc(item.hash.slice(0, 16)) + '…</a>' +
+        '<a class="cover-hash" href="' + esc(full) + '" target="_blank" rel="noopener">' +
+          esc(item.hash) + '</a>' +
+        albumLine(item) +
+        tagList(item) +
         '<dl class="cover-facts">' +
           fact('分辨率', item.width + ' × ' + item.height) +
           fact('体积', L.formatBytes(item.bytes)) +
@@ -327,10 +361,36 @@ const String homeJs = r'''
     '</article>';
   }
 
+  function syncFilter() {
+    if (!filter) return;
+    if (state.artistTag) {
+      filter.hidden = false;
+      filter.innerHTML = esc(state.artistName) + '<span aria-hidden="true">×</span>';
+      filter.setAttribute('aria-label', '清除艺术家筛选');
+    } else {
+      filter.hidden = true;
+      filter.textContent = '';
+    }
+  }
+
+  function syncFilter() {
+    if (!filter) return;
+    if (state.artistTag) {
+      filter.hidden = false;
+      filter.innerHTML = esc(state.artistName) + '<span aria-hidden="true">×</span>';
+      filter.setAttribute('aria-label', '清除艺术家筛选');
+    } else {
+      filter.hidden = true;
+      filter.textContent = '';
+    }
+  }
+
   function render(payload) {
     var items = payload.items || [];
     state.total = payload.total || 0;
     countNode.textContent = '共 ' + L.formatNumber(state.total) + ' 张';
+    syncFilter();
+    syncFilter();
     if (!items.length) {
       grid.innerHTML = '<div class="empty-state"><h3>没有找到封面</h3><p>换一个艺人或专辑名称，或者先在管理页上传封面。</p></div>';
       rangeNode.textContent = '';
@@ -362,6 +422,8 @@ const String homeJs = r'''
     state.artist = String(data.get('artist') || '').trim();
     state.album = String(data.get('album') || '').trim();
     state.hash = String(data.get('hash') || '').trim().toLowerCase();
+    state.artistTag = '';
+    state.artistName = '';
     state.offset = 0;
     load();
   });
@@ -369,6 +431,7 @@ const String homeJs = r'''
   reset.addEventListener('click', function () {
     form.reset();
     state.artist = state.album = state.hash = '';
+    state.artistTag = state.artistName = '';
     state.offset = 0;
     load();
   });
@@ -384,6 +447,18 @@ const String homeJs = r'''
   });
 
   grid.addEventListener('click', function (event) {
+    var chip = event.target.closest('[data-artist-tag]');
+    if (chip) {
+      state.artist = '';
+      state.album = '';
+      state.hash = '';
+      if (form) form.reset();
+      state.artistTag = chip.getAttribute('data-artist-tag') || '';
+      state.artistName = chip.getAttribute('data-artist-name') || '';
+      state.offset = 0;
+      load();
+      return;
+    }
     var target = event.target.closest('[data-copy]');
     if (!target) return;
     L.copyText(target.getAttribute('data-copy')).then(function () {
@@ -392,6 +467,15 @@ const String homeJs = r'''
       L.toast('复制失败', 'error');
     });
   });
+
+  if (filter) {
+    filter.addEventListener('click', function () {
+      state.artistTag = '';
+      state.artistName = '';
+      state.offset = 0;
+      load();
+    });
+  }
 
   load();
 })();
@@ -413,7 +497,8 @@ const String manageJs = r'''
   var bar = progress.querySelector('span');
   var fileInput = form.querySelector('input[type="file"]');
   var fileName = document.getElementById('file-name');
-  var state = { limit: 24, offset: 0, total: 0, loading: false };
+  var filter = document.getElementById('manage-filter');
+  var state = { limit: 24, offset: 0, total: 0, loading: false, artistTag: '', artistName: '' };
 
   function esc(value) { return L.escapeHtml(String(value == null ? '' : value)); }
 
@@ -431,13 +516,26 @@ const String manageJs = r'''
     });
   }
 
+  function labelName(label) {
+    return label && label.name ? label.name : '#' + String((label && label.tag) || '').slice(0, 8);
+  }
+
   function row(item) {
     var sizes = item.urls || {};
     var thumb = sizes['200'] || sizes['512'] || sizes.original || '';
+    var albums = (item.albums || []).map(labelName);
+    var chips = (item.artists || []).map(function (label) {
+      var name = labelName(label);
+      return '<button class="tag" type="button" data-artist-tag="' + esc(label.tag) + '"' +
+        ' data-artist-name="' + esc(name) + '">' + esc(name) + '</button>';
+    });
     return '<div class="manage-row">' +
       '<img class="manage-thumb" src="' + esc(thumb) + '" alt="" loading="lazy">' +
       '<div class="manage-main"><div class="manage-hash">' + esc(item.hash) + '</div>' +
-        '<div class="manage-meta">' + esc(item.width + ' × ' + item.height + ' · ' + L.formatBytes(item.bytes)) + '</div></div>' +
+        (albums.length ? '<div class="manage-album">' + esc(albums.join('、')) + '</div>' : '') +
+        (chips.length ? '<div class="tag-list manage-tags">' + chips.join('') + '</div>' : '') +
+        '<div class="manage-meta">' + esc(item.width + ' × ' + item.height + ' · ' + L.formatBytes(item.bytes)) +
+        (item.keys > 1 ? ' · ' + esc(item.keys) + ' 个索引' : '') + '</div></div>' +
       '<span class="manage-fact">使用 ' + esc(L.formatNumber(item.hits)) + '</span>' +
       '<span class="manage-fact">' + esc(L.relativeTime(item.updatedAt)) + '</span>' +
       '<a class="btn btn-sm btn-quiet" href="' + esc(sizes.original || thumb) + '" target="_blank" rel="noopener">查看</a>' +
@@ -445,10 +543,24 @@ const String manageJs = r'''
     '</div>';
   }
 
+  function syncFilter() {
+    if (!filter) return;
+    if (state.artistTag) {
+      filter.hidden = false;
+      filter.innerHTML = esc(state.artistName) + '<span aria-hidden="true">×</span>';
+      filter.setAttribute('aria-label', '清除艺术家筛选');
+    } else {
+      filter.hidden = true;
+      filter.textContent = '';
+    }
+  }
+
   function render(payload) {
     var items = payload.items || [];
     state.total = payload.total || 0;
     countNode.textContent = '共 ' + L.formatNumber(state.total) + ' 张';
+    syncFilter();
+    syncFilter();
     if (!items.length) {
       list.innerHTML = '<div class="empty-state"><h3>还没有封面</h3><p>在上方选择一张图片上传，索引会立即出现在这里。</p></div>';
       rangeNode.textContent = '';
@@ -466,7 +578,9 @@ const String manageJs = r'''
   function loadList() {
     if (state.loading) return Promise.resolve();
     state.loading = true;
-    return L.requestJSON('/api/covers', null, { limit: state.limit, offset: state.offset })
+    var params = { limit: state.limit, offset: state.offset };
+    if (state.artistTag) params.artistTag = state.artistTag;
+    return L.requestJSON('/api/covers', null, params)
       .then(render)
       .catch(function (error) {
         if (error && (error.status === 401 || error.status === 403)) { location.reload(); return; }
@@ -504,6 +618,15 @@ const String manageJs = r'''
     });
   }
 
+  if (filter) {
+    filter.addEventListener('click', function () {
+      state.artistTag = '';
+      state.artistName = '';
+      state.offset = 0;
+      loadList();
+    });
+  }
+
   prev.addEventListener('click', function () {
     state.offset = Math.max(0, state.offset - state.limit);
     loadList();
@@ -515,6 +638,16 @@ const String manageJs = r'''
   });
 
   list.addEventListener('click', function (event) {
+    var chip = event.target.closest('[data-artist-tag]');
+    if (chip) {
+      var tag = chip.getAttribute('data-artist-tag') || '';
+      var name = chip.getAttribute('data-artist-name') || '';
+      state.artistTag = state.artistTag === tag ? '' : tag;
+      state.artistName = state.artistTag ? name : '';
+      state.offset = 0;
+      loadList();
+      return;
+    }
     var target = event.target.closest('[data-delete]');
     if (!target) return;
     var hash = target.getAttribute('data-delete');

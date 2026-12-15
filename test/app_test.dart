@@ -534,6 +534,78 @@ void main() {
       expect(statsBody['daily'], hasLength(14));
     });
 
+    test('one image uploads under two artists is shown once with both names',
+        () async {
+      final first = await upload(
+        artist: 'Ayato',
+        album: 'Lullaby',
+        bytes: pngImage(),
+      );
+      expect(first.statusCode, 201);
+      final hash = (await decode(first))['hash'] as String;
+
+      final second = await upload(
+        artist: 'Ayato feat. Miku',
+        album: 'Lullaby',
+        bytes: pngImage(),
+      );
+      expect(second.statusCode, 201);
+      expect((await decode(second))['hash'], hash);
+
+      final covers = await ctx.handler(
+        apiGet('/api/covers', testKey, query: {'limit': '10'}),
+      );
+      final body = (await decode(covers))['body'] as Map<String, dynamic>;
+      final list = body['items'] as List;
+      expect(list, hasLength(1), reason: 'the console groups by hash');
+      expect(body['total'], 1);
+
+      final item = list.single as Map<String, dynamic>;
+      expect(item['keys'], 2);
+      expect(item['albums'], hasLength(1));
+      expect((item['albums'] as List).single['name'], 'Lullaby');
+      final names = (item['artists'] as List)
+          .map((label) => (label as Map)['name'])
+          .toList();
+      expect(names, containsAll(['Ayato', 'Ayato feat. Miku']));
+
+      final secondTag = ((item['artists'] as List).cast<Map<String, dynamic>>().firstWhere(
+        (label) => label['name'] == 'Ayato feat. Miku',
+      ))['tag'] as String;
+      final filtered = await ctx.handler(
+        apiGet('/api/covers', testKey, query: {'artistTag': secondTag}),
+      );
+      final filteredBody = (await decode(filtered))['body'] as Map;
+      expect(filteredBody['total'], 1);
+      final filteredItem = (filteredBody['items'] as List).single as Map;
+      expect(filteredItem['artists'], hasLength(2));
+
+      final missing = await ctx.handler(
+        apiGet(
+          '/api/covers',
+          testKey,
+          query: {'artistTag': 'a' * 64},
+        ),
+      );
+      expect(((await decode(missing))['body'] as Map)['total'], 0);
+    });
+
+    test('the console pages render the tag list and the full hash', () async {
+      await upload(bytes: pngImage());
+      final home = await ctx.handler(apiGet('/', testKey));
+      final homeHtml = await home.readAsString();
+      expect(homeHtml, contains('id="result-filter"'));
+      expect(homeJs, contains('data-artist-tag'));
+      expect(homeJs, contains("esc(item.hash)"));
+      expect(homeJs, isNot(contains('item.hash.slice(0, 16)')));
+
+      final manage = await ctx.handler(apiGet('/manage', testKey));
+      final manageHtml = await manage.readAsString();
+      expect(manageHtml, contains('id="manage-filter"'));
+      expect(manageJs, contains('manage-tags'));
+      expect(manageJs, contains('data-artist-tag'));
+    });
+
     test('request logs never store API key material', () async {
       final response = await ctx.handler(
         get(

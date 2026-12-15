@@ -5,6 +5,7 @@ import 'package:shelf/shelf_io.dart' as shelf_io;
 import 'package:shelf_router/shelf_router.dart';
 
 import 'app_config.dart';
+import 'model/cover_key.dart';
 import 'router/handlers.dart';
 import 'service/cover_service.dart';
 import 'service/cover_store.dart';
@@ -296,6 +297,56 @@ ${renderFooter()}
   }
 }
 
+/// Restores the display names of covers uploaded before the label columns
+/// existed, using the upload requests still held in the request log.
+Future<void> _backfillLabels(
+  CoverService service,
+  RequestLogStore logs,
+) async {
+  if (!logs.enabled || !service.needsLabelBackfill) {
+    return;
+  }
+  final names = <String, (String, String)>{};
+  var offset = 0;
+  for (var page = 0; page < 20; page++) {
+    final payload = logs.query(limit: 200, offset: offset, method: 'POST');
+    final items = payload['items'];
+    if (items is! List || items.isEmpty) {
+      break;
+    }
+    for (final raw in items) {
+      if (raw is! Map) {
+        continue;
+      }
+      final path = '${raw['path'] ?? ''}';
+      if (!path.endsWith('/api/v1/covers')) {
+        continue;
+      }
+      final query = '${raw['query'] ?? ''}';
+      if (query.isEmpty) {
+        continue;
+      }
+      final fields = Uri.splitQueryString(query);
+      final artist = (fields['artist'] ?? '').trim();
+      final album = (fields['album'] ?? '').trim();
+      if (artist.isEmpty && album.isEmpty) {
+        continue;
+      }
+      final key = CoverKey.parse(artist, album).hash;
+      names[key] = (artist, album);
+    }
+    offset += items.length;
+    final total = payload['total'];
+    if (total is int && offset >= total) {
+      break;
+    }
+  }
+  final filled = service.backfillLabels(names);
+  if (filled > 0) {
+    stdout.writeln('[cover] restored $filled cover labels from the request log');
+  }
+}
+
 /// Convenience for tests and `bin/`: load configuration, open storage, serve.
 Future<LainCoverApi> startCoverApi({AppConfig? config}) async {
   final resolved = config ?? await AppConfig.load();
@@ -307,6 +358,7 @@ Future<LainCoverApi> startCoverApi({AppConfig? config}) async {
   );
   await logs.open();
   final service = CoverService(store: store, config: resolved);
+  await _backfillLabels(service, logs);
   final api = LainCoverApi(
     config: resolved,
     store: store,

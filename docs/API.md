@@ -120,7 +120,7 @@ GET /api/v1/health
 
 {
   "ok": true,
-  "version": "1.0.1",
+  "version": "1.0.2",
   "covers": 128,
   "bytes": 48123456
 }
@@ -276,13 +276,19 @@ Access-Control-Allow-Origin: *
 
 ### GET /api/covers
 
+按图片（内容哈希）分页返回，一张图片只出现一次，即使它被多个「艺术家 + 专辑」键引用。
+
 | 参数 | 说明 |
 | --- | --- |
 | `hash` | 哈希前缀 |
-| `artist` | 艺术家（精确匹配归一化后的值） |
-| `album` | 专辑（精确匹配归一化后的值） |
+| `artist` | 艺术家原文，服务端归一化后精确匹配 |
+| `album` | 专辑原文，服务端归一化后精确匹配 |
+| `artistTag` | 艺术家标签（64 位十六进制），用于页面上的标签筛选 |
+| `albumTag` | 专辑标签（64 位十六进制） |
 | `limit` | 每页条数，1–200，默认 60 |
 | `offset` | 偏移量，默认 0 |
+
+`artist`/`album` 命中任意一个键时，整张图片连同它的其它标签一起返回；`total` 是去重后的图片数。
 
 ```json
 {
@@ -296,6 +302,12 @@ Access-Control-Allow-Origin: *
         "height": 800,
         "bytes": 402113,
         "hits": 12,
+        "keys": 2,
+        "artists": [
+          { "name": "Ayato", "tag": "9c1f…" },
+          { "name": "Ayato feat. Miku", "tag": "2fe4…" }
+        ],
+        "albums": [{ "name": "Lullaby", "tag": "51ab…" }],
         "createdAt": "2026-01-01T00:00:00.000Z",
         "updatedAt": "2026-01-02T00:00:00.000Z",
         "usedAt": "2026-01-03T00:00:00.000Z",
@@ -313,6 +325,9 @@ Access-Control-Allow-Origin: *
 }
 ```
 
+`keys` 是引用这张图片的键数，`artists`/`albums` 是该图片上的全部标签：`name` 为上传时填写的原文，`tag` 为归一化后的 SHA-256。上传时不带原文的历史记录，`name` 为空，控制台显示标签前缀；服务启动时会尝试用请求日志里保留的上传请求把名字补回来。索引因此保存了艺术家与专辑的显示名（公开接口仍然只用哈希）。
+
+### GET /api/manage/stats
 ### GET /api/manage/stats
 
 返回控制台统计：`covers`、`keys`、`bytes`、`lookup`、`hit`、`upload`、`hitRate`、`daily`（近 14 天每日上传数）、`maxBytes`、`maxUploadBytes`、`thumbSizes`。

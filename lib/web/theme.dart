@@ -1219,8 +1219,19 @@ kbd {
 .cover-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .cover-thumb:hover img { opacity: 0.93; }
 .cover-body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
-.cover-hash { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-secondary); text-decoration: none; overflow-wrap: anywhere; }
+.cover-hash { font-family: var(--font-mono); font-size: 11px; line-height: 1.45; color: var(--text-secondary); text-decoration: none; overflow-wrap: anywhere; }
 .cover-hash:hover { color: var(--accent); }
+.cover-album { font-size: 12.5px; font-weight: 550; color: var(--text); line-height: 1.4; overflow-wrap: anywhere; }
+.tag-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag { display: inline-flex; align-items: center; max-width: 100%; padding: 2px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-soft); color: var(--text-secondary); font-family: inherit; font-size: 11.5px; line-height: 1.7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease; }
+.tag:hover { color: var(--accent); border-color: var(--accent-ring); background: var(--accent-weak); }
+.tag:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 1px; }
+.head-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.filter-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid var(--accent-ring); border-radius: 999px; background: var(--accent-weak); color: var(--accent); font-family: inherit; font-size: 11.5px; line-height: 1.6; cursor: pointer; }
+.filter-chip span { font-size: 13px; line-height: 1; }
+.filter-chip:hover { background: var(--accent); color: #fff; }
+.manage-album { margin-top: 3px; font-size: 12px; font-weight: 550; color: var(--text); overflow-wrap: anywhere; }
+.manage-tags { margin-top: 6px; }
 .cover-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 12px; margin: 0; }
 .cover-facts div { min-width: 0; }
 .cover-facts dt { margin: 0; font-size: 10.5px; color: var(--text-tertiary); }

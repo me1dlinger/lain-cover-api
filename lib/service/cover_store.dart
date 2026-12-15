@@ -1,5 +1,7 @@
 import 'dart:ffi';
 import 'dart:io';
+
+import '../model/cover_image.dart';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -47,6 +49,8 @@ class CoverStore {
         hash TEXT NOT NULL,
         artist_tag TEXT NOT NULL DEFAULT '',
         album_tag TEXT NOT NULL DEFAULT '',
+        artist_text TEXT NOT NULL DEFAULT '',
+        album_text TEXT NOT NULL DEFAULT '',
         width INTEGER NOT NULL,
         height INTEGER NOT NULL,
         bytes INTEGER NOT NULL,
@@ -75,6 +79,7 @@ class CoverStore {
         uploads INTEGER NOT NULL
       )
     ''');
+    _migrate();
     _db = db;
     _open = true;
     _reconcile();
@@ -150,6 +155,139 @@ class CoverStore {
     return rows.first['total'] as int;
   }
 
+  /// Images grouped by content hash, newest update first.
+  List<CoverImage> listImages({
+    String? hashPrefix,
+    String? artistTag,
+    String? albumTag,
+    int limit = 60,
+    int offset = 0,
+  }) {
+    final filters = _imageFilters(
+      hashPrefix: hashPrefix,
+      artistTag: artistTag,
+      albumTag: albumTag,
+    );
+    final rows = _database.select(
+      'SELECT hash, MAX(width) AS width, MAX(height) AS height, '
+      'MAX(bytes) AS bytes, SUM(hits) AS hits, COUNT(*) AS key_count, '
+      'MAX(original_ext) AS original_ext, MIN(created_at) AS created_at, '
+      'MAX(updated_at) AS updated_at, MAX(used_at) AS used_at '
+      'FROM covers ${filters.$1} GROUP BY hash '
+      'ORDER BY MAX(updated_at) DESC, hash ASC LIMIT ? OFFSET ?',
+      [...filters.$2, limit.clamp(1, 200), offset < 0 ? 0 : offset],
+    );
+    return rows.map(CoverImage.fromRow).toList();
+  }
+
+  int countImages({String? hashPrefix, String? artistTag, String? albumTag}) {
+    final filters = _imageFilters(
+      hashPrefix: hashPrefix,
+      artistTag: artistTag,
+      albumTag: albumTag,
+    );
+    final rows = _database.select(
+      'SELECT COUNT(DISTINCT hash) AS total FROM covers ${filters.$1}',
+      filters.$2,
+    );
+    return rows.first['total'] as int;
+  }
+
+  /// Every distinct artist attached to [hash], named entries first.
+  List<CoverLabel> artistsForHash(String hash) => _labels(
+    'SELECT artist_tag AS tag, MAX(artist_text) AS name FROM covers '
+    'WHERE hash = ? GROUP BY artist_tag',
+    hash,
+  );
+
+  /// Every distinct album attached to [hash].
+  List<CoverLabel> albumsForHash(String hash) => _labels(
+    'SELECT album_tag AS tag, MAX(album_text) AS name FROM covers '
+    'WHERE hash = ? GROUP BY album_tag',
+    hash,
+  );
+
+  List<CoverLabel> _labels(String sql, String hash) {
+    final labels = _database
+        .select(sql, [hash])
+        .map(
+          (row) => CoverLabel(
+            name: row['name'] as String? ?? '',
+            tag: row['tag'] as String? ?? '',
+          ),
+        )
+        .where((label) => label.tag.isNotEmpty)
+        .toList();
+    // Named entries first, then the ones stored before labels existed.
+    labels.sort((a, b) {
+      if (a.name.isEmpty != b.name.isEmpty) {
+        return a.name.isEmpty ? 1 : -1;
+      }
+      return a.name.compareTo(b.name);
+    });
+    return labels;
+  }
+
+  bool hasMissingLabels() {
+    final row = _database.select(
+      "SELECT COUNT(*) AS total FROM covers WHERE artist_text = '' "
+      "AND album_text = ''",
+    ).first;
+    return (row['total'] as int? ?? 0) > 0;
+  }
+
+  /// Fills display names for keys stored before the label columns existed.
+  int applyLabels(Map<String, (String, String)> byKeyHash) {
+    if (byKeyHash.isEmpty) {
+      return 0;
+    }
+    final statement = _database.prepare(
+      "UPDATE covers SET artist_text = ?, album_text = ? "
+      "WHERE key_hash = ? AND artist_text = '' AND album_text = ''",
+    );
+    var changed = 0;
+    try {
+      for (final entry in byKeyHash.entries) {
+        statement.execute([
+          entry.value.$1,
+          entry.value.$2,
+          entry.key,
+        ]);
+        changed += _database.updatedRows;
+      }
+    } finally {
+      statement.dispose();
+    }
+    return changed;
+  }
+
+  (String, List<Object?>) _imageFilters({
+    String? hashPrefix,
+    String? artistTag,
+    String? albumTag,
+  }) {
+    final where = <String>[];
+    final args = <Object?>[];
+    if (hashPrefix != null && hashPrefix.isNotEmpty) {
+      where.add('hash LIKE ?');
+      args.add('$hashPrefix%');
+    }
+    if (artistTag != null && artistTag.isNotEmpty) {
+      where.add(
+        'hash IN (SELECT hash FROM covers WHERE artist_tag = ?)',
+      );
+      args.add(artistTag);
+    }
+    if (albumTag != null && albumTag.isNotEmpty) {
+      where.add(
+        'hash IN (SELECT hash FROM covers WHERE album_tag = ?)',
+      );
+      args.add(albumTag);
+    }
+    final clause = where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}';
+    return (clause, args);
+  }
+
   (String, List<Object?>) _filters({
     String? hashPrefix,
     String? artistTag,
@@ -183,18 +321,22 @@ class CoverStore {
     required int height,
     required int bytes,
     required String originalExt,
+    String artistText = '',
+    String albumText = '',
   }) {
     final now = DateTime.now().toUtc().toIso8601String();
     _database.execute(
       'INSERT OR IGNORE INTO covers '
-      '(key_hash, hash, artist_tag, album_tag, width, height, bytes, hits, '
-      'created_at, updated_at, used_at, original_ext) '
-      'VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)',
+      '(key_hash, hash, artist_tag, album_tag, artist_text, album_text, width, '
+      'height, bytes, hits, created_at, updated_at, used_at, original_ext) '
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)',
       [
         keyHash,
         hash,
         artistTag,
         albumTag,
+        artistText,
+        albumText,
         width,
         height,
         bytes,
@@ -216,12 +358,14 @@ class CoverStore {
     required int height,
     required int bytes,
     required String originalExt,
+    String artistText = '',
+    String albumText = '',
   }) {
     final now = DateTime.now().toUtc().toIso8601String();
     _database.execute(
       'UPDATE covers SET hash = ?, artist_tag = ?, album_tag = ?, width = ?, '
       'height = ?, bytes = ?, hits = 0, updated_at = ?, used_at = ?, '
-      'original_ext = ? WHERE key_hash = ?',
+      'original_ext = ?, artist_text = ?, album_text = ? WHERE key_hash = ?',
       [
         hash,
         artistTag,
@@ -232,6 +376,8 @@ class CoverStore {
         now,
         now,
         originalExt,
+        artistText,
+        albumText,
         keyHash,
       ],
     );
@@ -430,6 +576,26 @@ class CoverStore {
 
   /// Drops rows whose image alias vanished (index follows files, not the
   /// other way round). Orphan files are left alone.
+  /// Adds the display-name columns to an index created before they existed.
+  void _migrate() {
+    final db = _db;
+    if (db == null) {
+      return;
+    }
+    final columns = db
+        .select('PRAGMA table_info(covers)')
+        .map((row) => row['name'] as String?)
+        .whereType<String>()
+        .toSet();
+    for (final column in const ['artist_text', 'album_text']) {
+      if (!columns.contains(column)) {
+        db.execute(
+          "ALTER TABLE covers ADD COLUMN $column TEXT NOT NULL DEFAULT ''",
+        );
+      }
+    }
+  }
+
   void _reconcile() {
     final rows = _database.select('SELECT key_hash, hash FROM covers');
     final removed = <String>[];
