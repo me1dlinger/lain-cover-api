@@ -30,11 +30,11 @@ COPY build/lain_cover_api-${TARGETARCH} /app/lain_cover_api
 
 RUN chmod +x /app/lain_cover_api
 
-ENV PORT=8848
+ENV PORT=8387
 ENV DATA_DIR=/app/data
 ENV API_KEY=admin@cover
 ENV CONFIG_FILE=/app/config.conf
 
-EXPOSE 8848
+EXPOSE 8387
 
 ENTRYPOINT ["/app/lain_cover_api"]

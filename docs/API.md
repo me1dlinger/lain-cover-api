@@ -2,7 +2,7 @@
 
 以「艺术家 + 专辑」为键保存专辑封面，生成缩略图，并返回带内容哈希的稳定 URL。
 
-- 服务端默认端口 `8848`，下文以 `http://localhost:8848` 为例。
+- 服务端默认端口 `8387`，下文以 `http://localhost:8387` 为例。
 - 控制台页面 `/`、`/manage`、`/logs`、`/docs` 由服务端校验登录 Cookie；未登录时直接返回登录页。
 - `/health` 与 `/covers/*` 公开，其余 `/api/*` 需要 API 密钥。
 
@@ -33,7 +33,7 @@
 `/api/v1/*` 的成功响应是 `{ "ok": true, ... }` 平铺对象，例如：
 
 ```json
-{ "ok": true, "hit": true, "hash": "0f1e2d…", "url": "http://localhost:8848/covers/0f1e2d….jpg?size=512" }
+{ "ok": true, "hit": true, "hash": "0f1e2d…", "url": "http://localhost:8387/covers/0f1e2d….jpg?size=512" }
 ```
 
 失败响应同时携带 `error` 对象与兼容字段：
@@ -144,7 +144,7 @@ GET /api/v1/health
 
 ```sh
 curl -H "X-API-Key: admin@cover" \
-  "http://localhost:8848/api/v1/covers/lookup?artist=坂本龍一&album=async&size=512"
+  "http://localhost:8387/api/v1/covers/lookup?artist=坂本龍一&album=async&size=512"
 ```
 
 命中返回 200：
@@ -154,7 +154,7 @@ curl -H "X-API-Key: admin@cover" \
   "ok": true,
   "hit": true,
   "hash": "0f1e2d…",
-  "url": "http://localhost:8848/covers/0f1e2d….jpg?size=512",
+  "url": "http://localhost:8387/covers/0f1e2d….jpg?size=512",
   "size": 512,
   "width": 1200,
   "height": 800,
@@ -184,7 +184,7 @@ curl -H "X-API-Key: admin@cover" \
 请求体是原始图片字节（不是 multipart），`Content-Type` 必须是 `image/jpeg`、`image/png` 或 `image/webp`。
 
 ```sh
-curl -X POST "http://localhost:8848/api/v1/covers?artist=坂本龍一&album=async" \
+curl -X POST "http://localhost:8387/api/v1/covers?artist=坂本龍一&album=async" \
   -H "X-API-Key: admin@cover" \
   -H "Content-Type: image/jpeg" \
   --data-binary @cover.jpg
@@ -197,7 +197,7 @@ curl -X POST "http://localhost:8848/api/v1/covers?artist=坂本龍一&album=asyn
   "ok": true,
   "hit": false,
   "hash": "0f1e2d…",
-  "url": "http://localhost:8848/covers/0f1e2d….jpg?size=512",
+  "url": "http://localhost:8387/covers/0f1e2d….jpg?size=512",
   "width": 1200,
   "height": 800
 }
@@ -300,9 +300,9 @@ Access-Control-Allow-Origin: *
         "updatedAt": "2026-01-02T00:00:00.000Z",
         "usedAt": "2026-01-03T00:00:00.000Z",
         "urls": {
-          "original": "http://localhost:8848/covers/0f1e2d….jpg",
-          "200": "http://localhost:8848/covers/0f1e2d….jpg?size=200",
-          "512": "http://localhost:8848/covers/0f1e2d….jpg?size=512"
+          "original": "http://localhost:8387/covers/0f1e2d….jpg",
+          "200": "http://localhost:8387/covers/0f1e2d….jpg?size=200",
+          "512": "http://localhost:8387/covers/0f1e2d….jpg?size=512"
         }
       }
     ],

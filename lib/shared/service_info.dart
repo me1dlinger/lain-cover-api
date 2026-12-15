@@ -22,7 +22,7 @@ const String serviceVersion = '1.0.0';
 const String defaultApiKey = 'admin@cover';
 
 /// Port used when `PORT` is unset.
-const int defaultPort = 8848;
+const int defaultPort = 8387;
 
 /// Default upstream/base URL used when `BASE_URL` is unset, if the service
 /// talks to an upstream at all. Empty otherwise.

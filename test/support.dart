@@ -70,7 +70,7 @@ class TestApi {
 }
 
 Uri uri(String path, [Map<String, String>? query]) =>
-    Uri.parse('http://localhost:8848$path').replace(queryParameters: query);
+    Uri.parse('http://localhost:8387$path').replace(queryParameters: query);
 
 Request get(String path, {Map<String, String>? query, Map<String, String>? headers}) =>
     Request('GET', uri(path, query), headers: headers);

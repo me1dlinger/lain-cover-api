@@ -162,7 +162,7 @@ String _docsBody() => '''
 <div class="docs-hero">
   <h1>接口文档</h1>
   <p>封面检索、上传与分发接口。响应为 UTF-8 JSON；图片接口直接返回图片字节。</p>
-  <p class="hint">默认端口 8848 · 接口版本 v1 · 服务版本 v$serviceVersion</p>
+  <p class="hint">默认端口 8387 · 接口版本 v1 · 服务版本 v$serviceVersion</p>
 </div>
 <div class="markdown-body">
 <h2>认证</h2>
@@ -173,7 +173,7 @@ String _docsBody() => '''
   <li>查询参数 <code>?api_key=&lt;key&gt;</code></li>
   <li>控制台登录后的会话 Cookie</li>
 </ul>
-<pre><code>curl -H "X-API-Key: admin@cover" http://localhost:8848/api/v1/stats</code></pre>
+<pre><code>curl -H "X-API-Key: admin@cover" http://localhost:8387/api/v1/stats</code></pre>
 <p>密钥缺失或错误返回 HTTP 403；登录接口错误返回 HTTP 401。控制台页面在未登录时返回登录页。</p>
 
 <h2>接口一览</h2>
@@ -209,7 +209,7 @@ String _docsBody() => '''
   "ok": true,
   "hit": true,
   "hash": "0f1e2d…",
-  "url": "http://localhost:8848/covers/0f1e2d….jpg?size=512",
+  "url": "http://localhost:8387/covers/0f1e2d….jpg?size=512",
   "size": 512,
   "width": 1200,
   "height": 1200,
@@ -219,7 +219,7 @@ String _docsBody() => '''
 <pre><code>{"ok": true, "hit": false}</code></pre>
 
 <h2>上传封面</h2>
-<pre><code>curl -X POST "http://localhost:8848/api/v1/covers?artist=坂本龍一&amp;album=async" \\
+<pre><code>curl -X POST "http://localhost:8387/api/v1/covers?artist=坂本龍一&amp;album=async" \\
   -H "X-API-Key: admin@cover" \\
   -H "Content-Type: image/jpeg" \\
   --data-binary @cover.jpg</code></pre>
@@ -228,7 +228,7 @@ String _docsBody() => '''
   "ok": true,
   "hit": false,
   "hash": "0f1e2d…",
-  "url": "http://localhost:8848/covers/0f1e2d….jpg?size=512",
+  "url": "http://localhost:8387/covers/0f1e2d….jpg?size=512",
   "width": 1200,
   "height": 1200
 }</code></pre>
@@ -240,7 +240,7 @@ GET /covers/0f1e2d….png</code></pre>
 <p>缩略图走 <code>.jpg</code>，原图使用上传时的扩展名（<code>.jpg</code>、<code>.png</code>、<code>.webp</code>）。响应带 <code>ETag</code> 与 <code>Cache-Control: public, max-age=31536000, immutable</code>；<code>If-None-Match</code> 匹配时返回 304。路径只接受小写 64 位十六进制哈希，其他路径一律 404。</p>
 
 <h2>删除封面</h2>
-<pre><code>curl -X DELETE "http://localhost:8848/api/v1/covers/0f1e2d…" \\
+<pre><code>curl -X DELETE "http://localhost:8387/api/v1/covers/0f1e2d…" \\
   -H "X-API-Key: admin@cover"
 
 {"ok": true}</code></pre>

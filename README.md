@@ -23,14 +23,14 @@
 
 ```sh
 docker run -d --name lain-cover-api \
-  -p 8848:8848 \
+  -p 8387:8387 \
   -e API_KEY=change-me \
   -v "$PWD/lain-cover-data:/app/data" \
   --restart unless-stopped \
   meidlinger1024/lain-cover-api:latest
 ```
 
-打开 <http://localhost:8848>，用 `API_KEY` 登录。
+打开 <http://localhost:8387>，用 `API_KEY` 登录。
 
 ### Docker Compose
 
@@ -40,9 +40,9 @@ services:
     image: meidlinger1024/lain-cover-api:latest
     container_name: lain-cover-api
     ports:
-      - "8848:8848"
+      - "8387:8387"
     environment:
-      PORT: 8848
+      PORT: 8387
       API_KEY: change-me
       DATA_DIR: /app/data
       RATE_LIMIT_PER_MINUTE: 600
@@ -128,7 +128,7 @@ dart run bin/lain_cover_api.dart
 
 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `PORT` | `8848` | 监听端口 |
+| `PORT` | `8387` | 监听端口 |
 | `DATA_DIR` | `./data` | 索引、封面与请求日志目录 |
 | `API_KEY` | `admin@cover` | 接口与页面共用的密钥 |
 | `BASE_URL` | 空 | 写入封面 URL 的公开地址，空时按请求头推导 |

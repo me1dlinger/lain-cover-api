@@ -2,7 +2,7 @@
 # 优先级：环境变量 > 本文件 > 内置默认值。
 
 [server]
-port = 8848
+port = 8387
 data_dir = ./data
 
 [api]

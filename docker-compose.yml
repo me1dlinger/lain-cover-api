@@ -3,9 +3,9 @@ services:
     image: meidlinger1024/lain-cover-api:latest
     container_name: lain-cover-api
     ports:
-      - "8848:8848"
+      - "8387:8387"
     environment:
-      PORT: 8848
+      PORT: 8387
       API_KEY: ${API_KEY:-admin@cover}
       DATA_DIR: /app/data
       RATE_LIMIT_PER_MINUTE: 600

@@ -23,14 +23,14 @@ A cover cache service that stores album art keyed by artist and album, generates
 
 ```sh
 docker run -d --name lain-cover-api \
-  -p 8848:8848 \
+  -p 8387:8387 \
   -e API_KEY=change-me \
   -v "$PWD/lain-cover-data:/app/data" \
   --restart unless-stopped \
   meidlinger1024/lain-cover-api:latest
 ```
 
-Open <http://localhost:8848> and log in with `API_KEY`.
+Open <http://localhost:8387> and log in with `API_KEY`.
 
 ### Docker Compose
 
@@ -40,9 +40,9 @@ services:
     image: meidlinger1024/lain-cover-api:latest
     container_name: lain-cover-api
     ports:
-      - "8848:8848"
+      - "8387:8387"
     environment:
-      PORT: 8848
+      PORT: 8387
       API_KEY: change-me
       DATA_DIR: /app/data
       RATE_LIMIT_PER_MINUTE: 600
@@ -128,7 +128,7 @@ Environment variables override `config.conf`, which overrides the built-in defau
 
 | Environment variable | Default | Description |
 | --- | --- | --- |
-| `PORT` | `8848` | Listen port |
+| `PORT` | `8387` | Listen port |
 | `DATA_DIR` | `./data` | Index, cover, and request log directory |
 | `API_KEY` | `admin@cover` | Key shared by the API and the pages |
 | `BASE_URL` | empty | Public base URL written into cover URLs; derived from request headers when empty |
