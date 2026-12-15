@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
 
 import '../app_config.dart';
 import '../model/cover_key.dart';
@@ -446,7 +449,8 @@ class CoverService {
     return value.length > 64 ? value.substring(0, 64) : value;
   }
 
-  String _tag(String normalized) => CoverKey.parse(normalized, '').hash;
+  String _tag(String normalized) =>
+      sha256.convert(utf8.encode(normalized)).toString();
 }
 
 

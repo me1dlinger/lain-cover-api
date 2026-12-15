@@ -429,6 +429,25 @@ void main() {
       expect(item['width'], 600);
       expect(item['urls'], isA<Map<String, dynamic>>());
 
+      final byArtist = await ctx.handler(
+        apiGet('/api/covers', testKey, query: {'artist': '  DAFT  PUNK '}),
+      );
+      expect((((await decode(byArtist))['body'] as Map)['total']), 1);
+
+      final byAlbum = await ctx.handler(
+        apiGet('/api/covers', testKey, query: {'album': 'Discovery'}),
+      );
+      expect((((await decode(byAlbum))['body'] as Map)['total']), 1);
+
+      final byPrefix = await ctx.handler(
+        apiGet(
+          '/api/covers',
+          testKey,
+          query: {'hash': (item['hash'] as String).substring(0, 8)},
+        ),
+      );
+      expect((((await decode(byPrefix))['body'] as Map)['total']), 1);
+
       final stats = await ctx.handler(apiGet('/api/manage/stats', testKey));
       final statsBody = (await decode(stats))['body'] as Map<String, dynamic>;
       expect(statsBody['covers'], 1);
