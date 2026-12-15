@@ -82,7 +82,7 @@ dart run bin/lain_cover_api.dart
 | --- | --- | --- |
 | GET | `/api/v1/health` | 运行状态与库存统计 |
 | GET | `/api/v1/covers/lookup` | 按 `artist`、`album` 查询，可选 `size=200|512|original` |
-| POST | `/api/v1/covers` | 上传封面，可选 `artist`、`album`、`force=1` |
+| POST | `/api/v1/covers` | 上传封面，可选 `artist`、`album`、`force=1`、`size` |
 | GET | `/covers/<hash>.jpg` | 读取缩略图，公开 |
 | GET | `/covers/<hash>.<ext>` | 读取原图，公开 |
 | DELETE | `/api/v1/covers/<hash>` | 删除封面 |

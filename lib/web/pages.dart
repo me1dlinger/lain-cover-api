@@ -223,7 +223,7 @@ String _docsBody() => '''
   -H "X-API-Key: admin@cover" \\
   -H "Content-Type: image/jpeg" \\
   --data-binary @cover.jpg</code></pre>
-<p>首次写入返回 201，同一键已有封面时返回 200 且不覆盖；<code>force=1</code> 时替换。原图按上传尺寸保存，只剥离 EXIF/GPS/ICC 等元数据；另生成 200 与 512 两档等比缩略图。</p>
+<p>首次写入返回 201，同一键已有封面时返回 200 且不覆盖；<code>force=1</code> 时替换。<code>size</code> 决定响应 <code>url</code> 指向的版本，默认 512。原图按上传尺寸保存，只剥离 EXIF/GPS/ICC 等元数据；另生成 200 与 512 两档等比缩略图。</p>
 <pre><code>{
   "ok": true,
   "hit": false,

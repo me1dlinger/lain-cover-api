@@ -106,6 +106,7 @@ class CoverHandlers {
         bytes: bytes,
         contentType: mime,
         baseUrl: baseUrlFor(request),
+        size: kit.param(request, 'size'),
       );
       if (result.created) {
         return kit.jsonResponse({

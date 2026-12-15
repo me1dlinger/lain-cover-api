@@ -82,7 +82,7 @@ The full reference lives in [docs/API.md](docs/API.md).
 | --- | --- | --- |
 | GET | `/api/v1/health` | Service status and library counters |
 | GET | `/api/v1/covers/lookup` | Look up by `artist` and `album`, optional `size=200|512|original` |
-| POST | `/api/v1/covers` | Upload a cover, optional `artist`, `album`, `force=1` |
+| POST | `/api/v1/covers` | Upload a cover, optional `artist`, `album`, `force=1`, `size` |
 | GET | `/covers/<hash>.jpg` | Read a thumbnail, public |
 | GET | `/covers/<hash>.<ext>` | Read the original, public |
 | DELETE | `/api/v1/covers/<hash>` | Delete a cover |

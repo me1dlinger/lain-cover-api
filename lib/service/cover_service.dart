@@ -193,6 +193,7 @@ class CoverService {
     required Uint8List bytes,
     required String contentType,
     required String baseUrl,
+    String? size,
   }) async {
     final key = _key(artist, album);
     final mime = contentType.split(';').first.trim().toLowerCase();
@@ -219,7 +220,7 @@ class CoverService {
     }
 
     final defaultSize = sizes.contains(512) ? 512 : sizes.last;
-    final size = _size(null);
+    final requested = _size(size);
 
     return _withKeyLock(key.hash, () async {
       final existing = store.findByKey(key.hash);
@@ -227,8 +228,8 @@ class CoverService {
         store.bumpCounter('upload');
         return UploadResult(
           record: existing,
-          size: size,
-          url: urlFor(baseUrl, existing.hash, size, existing.originalExt),
+          size: requested,
+          url: urlFor(baseUrl, existing.hash, requested, existing.originalExt),
           created: false,
         );
       }
@@ -236,8 +237,8 @@ class CoverService {
         store.bumpCounter('upload');
         return UploadResult(
           record: existing,
-          size: size,
-          url: urlFor(baseUrl, existing.hash, size, existing.originalExt),
+          size: requested,
+          url: urlFor(baseUrl, existing.hash, requested, existing.originalExt),
           created: false,
         );
       }
@@ -287,8 +288,8 @@ class CoverService {
         store.bumpCounter('upload');
         return UploadResult(
           record: record,
-          size: size,
-          url: urlFor(baseUrl, record.hash, size, record.originalExt),
+          size: requested,
+          url: urlFor(baseUrl, record.hash, requested, record.originalExt),
           created: false,
         );
       }
@@ -298,8 +299,8 @@ class CoverService {
       store.enforceLimit(config.maxBytes);
       return UploadResult(
         record: record,
-        size: size,
-        url: urlFor(baseUrl, record.hash, size, record.originalExt),
+        size: requested,
+        url: urlFor(baseUrl, record.hash, requested, record.originalExt),
         created: true,
       );
     });

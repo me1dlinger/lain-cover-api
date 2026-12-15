@@ -179,6 +179,7 @@ curl -H "X-API-Key: admin@cover" \
 | `artist` | 二选一 | 艺术家 |
 | `album` | 二选一 | 专辑 |
 | `force` | 否 | `1` 或 `true` 时替换该键已有的封面 |
+| `size` | 否 | 响应里 `url` 指向的版本：`200`、`512` 或 `original`，默认 `512` |
 
 请求体是原始图片字节（不是 multipart），`Content-Type` 必须是 `image/jpeg`、`image/png` 或 `image/webp`。
 

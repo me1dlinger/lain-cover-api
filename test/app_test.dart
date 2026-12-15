@@ -233,11 +233,13 @@ void main() {
       required List<int> bytes,
       String type = 'image/png',
       bool force = false,
+      String? size,
     }) async {
       final query = <String, String>{
         'artist': artist,
         'album': album,
         if (force) 'force': '1',
+        if (size != null) 'size': size,
       };
       return ctx.handler(
         Request(
@@ -390,7 +392,10 @@ void main() {
 
     test('the original is served untouched next to two thumbnails', () async {
       final source = pngImage(width: 600, height: 400);
-      final created = await decode(await upload(bytes: source));
+      final created = await decode(
+        await upload(bytes: source, size: 'original'),
+      );
+      expect(created['url'], endsWith('/covers/${created['hash']}.png'));
       final hash = created['hash'] as String;
 
       // The stored original is the exact byte sequence the hash names.
