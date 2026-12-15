@@ -220,8 +220,8 @@ curl -X POST "http://localhost:8848/api/v1/covers?artist=坂本龍一&album=asyn
 | `/covers/<hash>.jpg` | 默认缩略图（512 档），`image/jpeg` |
 | `/covers/<hash>.jpg?size=200` | 200 档缩略图 |
 | `/covers/<hash>.jpg?size=512` | 512 档缩略图 |
-| `/covers/<hash>.jpg?size=original` | 原图 |
-| `/covers/<hash>.png`、`.webp`、`.jpg`（原图格式） | 原图 |
+| `/covers/<hash>.<原图扩展名>` | 原图，推荐用法 |
+| `/covers/<hash>.jpg?size=original` | 原图，扩展名与格式不符时客户端容易误判，仅作兼容 |
 
 原图本身的格式决定 `Content-Type`：`image/jpeg`、`image/png` 或 `image/webp`。
 
