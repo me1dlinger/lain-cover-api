@@ -11,7 +11,7 @@ A cover cache service that stores album art keyed by artist and album, generates
 
 - Look up covers by artist and album, and upload one when a lookup misses.
 - The first write wins; `force=1` replaces it. One cover per key.
-- Center-crops to a square, strips EXIF/GPS/ICC, and generates 200 and 512 pixel JPEG thumbnails at ingest.
+- Stores the pixel-identical original at its upload size (only EXIF/GPS/ICC metadata is removed) and generates aspect-preserving 200 and 512 pixel JPEG thumbnails.
 - Content addressing: `/covers/<sha256>.jpg?size=200|512|original`, cached as immutable for one year.
 - Evicts the least recently used covers when the library reaches its size limit.
 - Console: cover search, upload and delete, size and daily upload statistics, request log, API docs.
@@ -76,12 +76,15 @@ Every page except `/health` and static assets checks the login cookie and return
 
 ## API
 
+The full reference lives in [docs/API.md](docs/API.md).
+
 | Method | Path | Description |
 | --- | --- | --- |
 | GET | `/api/v1/health` | Service status and library counters |
 | GET | `/api/v1/covers/lookup` | Look up by `artist` and `album`, optional `size=200|512|original` |
 | POST | `/api/v1/covers` | Upload a cover, optional `artist`, `album`, `force=1` |
-| GET | `/covers/<hash>.jpg` | Read a cover or thumbnail, public |
+| GET | `/covers/<hash>.jpg` | Read a thumbnail, public |
+| GET | `/covers/<hash>.<ext>` | Read the original, public |
 | DELETE | `/api/v1/covers/<hash>` | Delete a cover |
 | GET | `/api/v1/stats` | Cumulative statistics |
 | GET | `/api/covers` | Console cover list |

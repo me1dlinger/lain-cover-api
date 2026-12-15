@@ -5,10 +5,10 @@ import 'package:unorm_dart/unorm_dart.dart' as unorm;
 
 /// A normalized `artist + album` pair.
 ///
-/// The same rules are documented in `docs/lain-cover-api.md` §3 and must be
-/// reproduced by clients: NFC, zero-width removal, whitespace collapsed and
-/// trimmed, lowercase without locale rules. Only the SHA-256 of the joined key
-/// is stored, never the plain text.
+/// The same rules are documented in `docs/API.md` §3 and must be reproduced by
+/// clients: NFC, zero-width removal, whitespace collapsed and trimmed,
+/// lowercase without locale rules. Only the SHA-256 of the joined key is
+/// stored, never the plain text.
 class CoverKey {
   CoverKey._(this.artist, this.album);
 

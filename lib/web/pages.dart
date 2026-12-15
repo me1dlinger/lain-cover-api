@@ -183,7 +183,8 @@ String _docsBody() => '''
     <tr><td>GET</td><td><code>/api/v1/health</code></td><td>运行状态与库存统计</td></tr>
     <tr><td>GET</td><td><code>/api/v1/covers/lookup</code></td><td>按艺人、专辑查找封面</td></tr>
     <tr><td>POST</td><td><code>/api/v1/covers</code></td><td>上传封面</td></tr>
-    <tr><td>GET</td><td><code>/covers/&lt;hash&gt;.jpg</code></td><td>读取封面或缩略图</td></tr>
+    <tr><td>GET</td><td><code>/covers/&lt;hash&gt;.jpg</code></td><td>读取缩略图</td></tr>
+    <tr><td>GET</td><td><code>/covers/&lt;hash&gt;.&lt;ext&gt;</code></td><td>读取原图</td></tr>
     <tr><td>DELETE</td><td><code>/api/v1/covers/&lt;hash&gt;</code></td><td>删除封面</td></tr>
     <tr><td>GET</td><td><code>/api/v1/stats</code></td><td>累计统计</td></tr>
     <tr><td>GET</td><td><code>/api/logs</code></td><td>请求日志</td></tr>
@@ -222,7 +223,7 @@ String _docsBody() => '''
   -H "X-API-Key: admin@cover" \\
   -H "Content-Type: image/jpeg" \\
   --data-binary @cover.jpg</code></pre>
-<p>首次写入返回 201，同一键已有封面时返回 200 且不覆盖；<code>force=1</code> 时替换。图片会被居中裁成正方形，并生成 200 与 512 缩略图。</p>
+<p>首次写入返回 201，同一键已有封面时返回 200 且不覆盖；<code>force=1</code> 时替换。原图按上传尺寸保存，只剥离 EXIF/GPS/ICC 等元数据；另生成 200 与 512 两档等比缩略图。</p>
 <pre><code>{
   "ok": true,
   "hit": false,
@@ -234,8 +235,9 @@ String _docsBody() => '''
 
 <h2>读取图片</h2>
 <pre><code>GET /covers/0f1e2d….jpg?size=200
-GET /covers/0f1e2d….jpg?size=original</code></pre>
-<p>响应带 <code>ETag</code> 与 <code>Cache-Control: public, max-age=31536000, immutable</code>；<code>If-None-Match</code> 匹配时返回 304。路径只接受小写 64 位十六进制哈希，其他路径一律 404。</p>
+GET /covers/0f1e2d….jpg?size=512
+GET /covers/0f1e2d….png</code></pre>
+<p>缩略图走 <code>.jpg</code>，原图使用上传时的扩展名（<code>.jpg</code>、<code>.png</code>、<code>.webp</code>）。响应带 <code>ETag</code> 与 <code>Cache-Control: public, max-age=31536000, immutable</code>；<code>If-None-Match</code> 匹配时返回 304。路径只接受小写 64 位十六进制哈希，其他路径一律 404。</p>
 
 <h2>删除封面</h2>
 <pre><code>curl -X DELETE "http://localhost:8848/api/v1/covers/0f1e2d…" \\

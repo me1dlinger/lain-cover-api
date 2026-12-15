@@ -11,8 +11,8 @@
 
 - 按艺术家与专辑查询封面；未命中时可直接上传。
 - 首次写入生效，`force=1` 替换；同一键只保留一份。
-- 入库时按中心裁成正方形，剥离 EXIF/GPS/ICC，生成 200 与 512 两档 JPEG 缩略图。
-- 内容寻址：`/covers/<sha256>.jpg?size=200|512|original`，一年不可变缓存。
+- 原图按上传尺寸保存，只剥离 EXIF/GPS/ICC 等元数据；另生成 200 与 512 两档等比 JPEG 缩略图。
+- 内容寻址：缩略图走 `/covers/<sha256>.jpg?size=200|512`，原图走 `/covers/<sha256>.<ext>`，一年不可变缓存。
 - 封面库达到容量上限后按最久未使用淘汰。
 - 控制台：封面检索、上传与删除、容量与每日上传统计、请求日志、接口文档。
 - 页面由服务端校验登录 Cookie，未登录时直接返回登录页。
@@ -76,12 +76,15 @@ dart run bin/lain_cover_api.dart
 
 ## API
 
+完整字段与示例见 [docs/API.md](docs/API.md)。
+
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/api/v1/health` | 运行状态与库存统计 |
 | GET | `/api/v1/covers/lookup` | 按 `artist`、`album` 查询，可选 `size=200|512|original` |
 | POST | `/api/v1/covers` | 上传封面，可选 `artist`、`album`、`force=1` |
-| GET | `/covers/<hash>.jpg` | 读取封面或缩略图，公开 |
+| GET | `/covers/<hash>.jpg` | 读取缩略图，公开 |
+| GET | `/covers/<hash>.<ext>` | 读取原图，公开 |
 | DELETE | `/api/v1/covers/<hash>` | 删除封面 |
 | GET | `/api/v1/stats` | 累计统计 |
 | GET | `/api/covers` | 控制台封面列表 |
