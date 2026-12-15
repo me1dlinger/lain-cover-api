@@ -1385,9 +1385,10 @@ const String faviconSvg = '''
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <rect width="64" height="64" rx="16" fill="#0071e3"/>
   <g fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
-    <rect x="13" y="15" width="38" height="32" rx="5"/>
-    <circle cx="25" cy="27" r="3.4" fill="#fff" stroke="none"/>
-    <path d="M15 43l10-9 7 6 6-5 11 9"/>
+    <rect x="14" y="16" width="36" height="32" rx="6"/>
+    <circle cx="39" cy="26" r="3.6" fill="#fff" stroke="none"/>
+    <path d="M18 44l8-9 6 5 5-4 9 8"/>
   </g>
 </svg>
 ''';
+

@@ -15,10 +15,13 @@ String renderHomePage() => _shell(
   config: const {'defaultSize': 512},
 );
 
-String renderManagePage({int maxUploadBytes = 5 * 1024 * 1024}) => _shell(
+String renderManagePage({
+  int maxUploadBytes = 5 * 1024 * 1024,
+  Map<String, Object?>? stats,
+}) => _shell(
   title: '管理',
   active: 'manage',
-  body: _manageBody(maxUploadBytes),
+  body: _manageBody(maxUploadBytes, stats),
   scripts: const ['/assets/manage.js'],
   config: {'maxUploadBytes': maxUploadBytes},
 );
@@ -102,7 +105,37 @@ String _homeBody() => '''
 </section>
 ''';
 
-String _manageBody(int maxUploadBytes) => '''
+String _manageBody(int maxUploadBytes, Map<String, Object?>? stats) {
+  final covers = _statInt(stats?['covers']);
+  final bytes = _statInt(stats?['bytes']);
+  final hitRate = _statDouble(stats?['hitRate']);
+  final uploads = _statInt(stats?['upload']);
+  final maxBytes = _statInt(stats?['maxBytes']);
+  final daily = stats?['daily'] is List ? stats!['daily']! as List : const <Object?>[];
+  var peak = 1;
+  var total = 0;
+  for (final entry in daily) {
+    final count = _statInt(entry is Map ? entry['uploads'] : null);
+    if (count > peak) peak = count;
+    total += count;
+  }
+  final bars = StringBuffer();
+  for (final entry in daily) {
+    final map = entry is Map ? entry : const <Object?, Object?>{};
+    final count = _statInt(map['uploads']);
+    final day = '${map['day'] ?? ''}';
+    final height = count > 0
+        ? (count / peak * 100).round().clamp(6, 100)
+        : 2;
+    bars.write(
+      '<div class="daily-col" title="${_escapeText('$day · $count 次')}">'
+      '<div class="daily-bar-wrap"><div class="daily-bar${count > 0 ? ' has-value' : ''}" style="height:$height%"></div></div>'
+      '<div class="daily-count">$count</div>'
+      '<div class="daily-label">${_escapeText(day.length > 5 ? day.substring(5) : day)}</div>'
+      '</div>',
+    );
+  }
+  return '''
 <section class="admin-hero">
   <div>
     <h1>封面管理</h1>
@@ -142,18 +175,18 @@ String _manageBody(int maxUploadBytes) => '''
   <div class="progress" id="upload-progress" hidden><span></span></div>
 </section>
 <section class="panel section-gap">
-  <div class="panel-head"><h2>统计</h2><span class="hint" id="stats-limit">—</span></div>
+  <div class="panel-head"><h2>统计</h2><span class="hint" id="stats-limit">${maxBytes > 0 ? '存储上限 ${_formatBytes(maxBytes)}' : '—'}</span></div>
   <div class="stat-grid">
-    <div class="stat-card"><div class="stat-label">封面数量</div><div class="stat-value" id="stat-covers">—</div><div class="stat-sub">按哈希去重</div></div>
-    <div class="stat-card"><div class="stat-label">占用空间</div><div class="stat-value" id="stat-bytes">—</div><div class="stat-sub">原图与缩略图合计</div></div>
-    <div class="stat-card"><div class="stat-label">查找命中率</div><div class="stat-value" id="stat-hitrate">—</div><div class="stat-sub">命中次数 / 查找次数</div></div>
-    <div class="stat-card"><div class="stat-label">上传次数</div><div class="stat-value" id="stat-upload">—</div><div class="stat-sub">含未改写的重复上传</div></div>
+    <div class="stat-card"><div class="stat-label">封面数量</div><div class="stat-value" id="stat-covers">${stats == null ? '—' : _formatNumber(covers)}</div><div class="stat-sub">按哈希去重</div></div>
+    <div class="stat-card"><div class="stat-label">占用空间</div><div class="stat-value" id="stat-bytes">${stats == null ? '—' : _formatBytes(bytes)}</div><div class="stat-sub">原图与缩略图合计</div></div>
+    <div class="stat-card"><div class="stat-label">查找命中率</div><div class="stat-value" id="stat-hitrate">${stats == null ? '—' : '${(hitRate * 100).round()}%'}</div><div class="stat-sub">命中次数 / 查找次数</div></div>
+    <div class="stat-card"><div class="stat-label">上传次数</div><div class="stat-value" id="stat-upload">${stats == null ? '—' : _formatNumber(uploads)}</div><div class="stat-sub">含未改写的重复上传</div></div>
   </div>
-  <div class="panel-head section-gap"><h2>近 14 天上传</h2><span class="hint" id="daily-total">—</span></div>
-  <div class="daily-chart" id="daily-chart"></div>
+  <div class="panel-head section-gap"><h2>近 14 天上传</h2><span class="hint" id="daily-total">${stats == null ? '—' : '合计 ${_formatNumber(total)} 次'}</span></div>
+  <div class="daily-chart" id="daily-chart">$bars</div>
 </section>
 <section class="panel section-gap">
-  <div class="panel-head"><h2>已存封面</h2><span class="hint" id="manage-count">—</span></div>
+  <div class="panel-head"><h2>已存封面</h2><span class="hint" id="manage-count">${stats == null ? '—' : '共 ${_formatNumber(covers)} 张'}</span></div>
   <div class="manage-list" id="manage-list"></div>
   <div class="cover-toolbar section-gap">
     <span class="hint" id="manage-range"></span>
@@ -163,7 +196,8 @@ String _manageBody(int maxUploadBytes) => '''
     </div>
   </div>
 </section>
-''';
+  ''';
+}
 
 String _docsBody(String markdown) => '''
 <div class="docs-hero">
@@ -199,6 +233,46 @@ String _docsBody(String markdown) => '''
 
 String _jsonForScript(Object? value) =>
     jsonEncode(value).replaceAll('<', r'\u003c').replaceAll('>', r'\u003e');
+
+
+int _statInt(Object? value) {
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  return int.tryParse('${value ?? ''}') ?? 0;
+}
+
+double _statDouble(Object? value) {
+  if (value is num) return value.toDouble();
+  return double.tryParse('${value ?? ''}') ?? 0;
+}
+
+String _formatNumber(int value) {
+  final digits = value.abs().toString();
+  final buffer = StringBuffer();
+  for (var i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) buffer.write(',');
+    buffer.write(digits[i]);
+  }
+  return value < 0 ? '-${buffer.toString()}' : buffer.toString();
+}
+
+String _formatBytes(int value) {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  var size = value.toDouble();
+  var unit = 0;
+  while (size >= 1024 && unit < units.length - 1) {
+    size /= 1024;
+    unit += 1;
+  }
+  final text = unit == 0 ? size.toStringAsFixed(0) : size.toStringAsFixed(1);
+  return '$text ${units[unit]}';
+}
+
+String _escapeText(String value) => value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
 
 String _mib(int bytes) {
   final mib = bytes / (1024 * 1024);

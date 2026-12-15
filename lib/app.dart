@@ -107,7 +107,15 @@ class LainCoverApi {
     router.get('/assets/favicon.svg', (_) => _asset(faviconSvg, 'image/svg+xml'));
 
     router.get('/', (Request request) => _page(request, () => _html(renderHomePage())));
-    router.get('/manage', (Request request) => _page(request, () => _html(renderManagePage(maxUploadBytes: config.maxUploadBytes))));
+    router.get('/manage', (Request request) => _page(
+        request,
+        () => _html(
+          renderManagePage(
+            maxUploadBytes: config.maxUploadBytes,
+            stats: service.consoleStats(),
+          ),
+        ),
+      ));
     router.get('/docs', _docsPage);
     router.get('/logs', (Request request) => _page(request, () => _html(_logsPage())));
 
