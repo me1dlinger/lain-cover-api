@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../shared/service_info.dart';
+import 'controls.dart';
 import 'theme.dart';
 
 /// Server-rendered console pages.
@@ -159,13 +160,7 @@ String _manageBody(int maxUploadBytes, Map<String, Object?>? stats) {
       </label>
     </div>
     <div class="field"><span class="field-label">已有封面时</span>
-      <label class="select-wrap">
-        <select class="field-select" name="force">
-          <option value="">保留原封面</option>
-          <option value="1">替换为本次上传</option>
-        </select>
-        ${uiIcon('chevron')}
-      </label>
+      ${dropdown(id: 'upload-force', name: 'force', options: const {'': '保留原封面', '1': '替换为本次上传'}, ariaLabel: '已有封面时')}
     </div>
     <div class="field" style="grid-column:1/-1;display:flex;align-items:center;gap:12px">
       <button class="btn btn-primary" type="submit" id="upload-button">上传</button>
@@ -211,7 +206,7 @@ String _docsBody(String markdown) => '''
   </div>
   <div class="toolbar-right">
     <button class="btn btn-secondary btn-sm" type="button" id="copy-markdown">
-      ${uiIcon('copy')}<span>复制 Markdown</span>
+      ${uiIcon('copy')}<span>复制原文</span>
     </button>
     <a class="btn btn-ghost btn-sm" href="/docs?raw=1" target="_blank" rel="noopener">
       ${uiIcon('external')}<span>原始文件</span>
@@ -523,15 +518,21 @@ const String manageJs = r'''
     var target = event.target.closest('[data-delete]');
     if (!target) return;
     var hash = target.getAttribute('data-delete');
-    if (!confirm('删除封面 ' + hash.slice(0, 12) + '…？删除后该图片地址立即返回 404。')) return;
-    target.disabled = true;
-    L.requestJSON('/api/v1/covers/' + hash, { method: 'DELETE' }).then(function () {
-      L.toast('封面已删除', 'success');
-      return Promise.all([loadList(), loadStats()]);
-    }).catch(function (error) {
-      if (error && (error.status === 401 || error.status === 403)) { location.reload(); return; }
-      L.toast(error && error.message ? error.message : '删除失败', 'error');
-      target.disabled = false;
+    L.confirm({
+      title: '删除封面',
+      message: '哈希 ' + hash.slice(0, 12) + '…，删除后该图片地址立即返回 404。',
+      confirmLabel: '删除'
+    }).then(function (agreed) {
+      if (!agreed) return;
+      target.disabled = true;
+      L.requestJSON('/api/v1/covers/' + hash, { method: 'DELETE' }).then(function () {
+        L.toast('封面已删除', 'success');
+        return Promise.all([loadList(), loadStats()]);
+      }).catch(function (error) {
+        if (error && (error.status === 401 || error.status === 403)) { location.reload(); return; }
+        L.toast(error && error.message ? error.message : '删除失败', 'error');
+        target.disabled = false;
+      });
     });
   });
 

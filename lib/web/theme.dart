@@ -1336,8 +1336,8 @@ class NavTab {
 const List<NavTab> navTabs = [
   NavTab('home', '/', '检索'),
   NavTab('manage', '/manage', '管理'),
-  NavTab('logs', '/logs', '日志'),
   NavTab('docs', '/docs', '文档'),
+  NavTab('logs', '/logs', '日志'),
 ];
 
 String renderHeader({required String active, String trailing = ''}) {
