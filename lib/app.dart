@@ -10,6 +10,7 @@ import 'router/handlers.dart';
 import 'service/cover_service.dart';
 import 'service/cover_store.dart';
 import 'shared/api_key_auth.dart';
+import 'shared/favicon.dart';
 import 'shared/rate_limiter.dart';
 import 'shared/request_log.dart';
 import 'shared/response.dart' as kit;
@@ -104,8 +105,8 @@ class LainCoverApi {
     router.get('/assets/manage.js', (_) => _asset(manageJs, 'text/javascript'));
     router.get('/assets/logs.js', (_) => _asset(logsJs, 'text/javascript'));
     router.get('/assets/docs.js', (_) => _asset(docsJs, 'text/javascript'));
-    router.get('/favicon.svg', (_) => _asset(faviconSvg, 'image/svg+xml'));
-    router.get('/assets/favicon.svg', (_) => _asset(faviconSvg, 'image/svg+xml'));
+    router.get('/favicon.svg', _favicon);
+    router.get('/assets/favicon.svg', _favicon);
 
     router.get('/', (Request request) => _page(request, () => _html(renderHomePage())));
     router.get('/manage', (Request request) => _page(
@@ -209,6 +210,8 @@ ${renderFooter()}
       'cache-control': 'no-cache',
     },
   );
+
+  Response _favicon(Request request) => faviconResponse(request, faviconSvg);
 
   Response _asset(String body, String contentType) => Response.ok(
     body,

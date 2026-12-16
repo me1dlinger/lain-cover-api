@@ -16,7 +16,7 @@ const String serviceTitle = 'Lain Cover';
 const String serviceSubtitle = 'Cover API';
 
 /// Released version, reported by `/api/v1/health`.
-const String serviceVersion = '1.0.3';
+const String serviceVersion = '1.0.4';
 
 /// Built-in key used when `API_KEY` and the config file leave it empty.
 const String defaultApiKey = 'admin@cover';

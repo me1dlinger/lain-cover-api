@@ -1,0 +1,1016 @@
+# =============================================================================
+# nginx 主配置（容器 nginx:latest，挂载为 /etc/nginx/nginx.conf）
+#
+# 2026-12-16 整理要点：
+#   1. cover.102419.xyz 改写 Host 传递方式：该服务会把请求 Host 拼进封面绝对
+#      地址（lain-cover-api 的 baseUrlFor），只传 $host 会丢掉 :19327 端口，公网
+#      访问时图片 URL 落到 80 端口，于是主页正常、封面全挂。改为 $http_host。
+#   2. /covers/ 单独拆 location：不再被 no-store 覆盖，保留上游的 immutable 缓存。
+#   3. 全局补充 gzip、server_tokens off、WebSocket 连接头 map、反代缓冲；
+#      其余站点的 location / 行为（no-store、SSE 关缓冲、超时等）一律保持原样。
+#   4. 除 cover 外只统一样式/缩进与注释，未改动任何指令或端口映射。
+# =============================================================================
+#user  nobody;
+worker_processes  auto;
+pid        nginx.pid;
+events {
+    worker_connections  4096;
+    multi_accept        on;
+}
+http {
+    include       mime.types;
+    default_type  application/octet-stream;
+    server_tokens off;
+    log_format  main  '$remote_addr - $remote_user [$time_local] "$request" '
+        '$status $body_bytes_sent "$http_referer" '
+        '"$http_user_agent" "$http_x_forwarded_for"';
+    error_log  /etc/nginx/logs/error.log warn;
+    access_log  /etc/nginx/logs/access.log  main;
+
+    client_max_body_size 4096m;
+    sendfile        on;
+    tcp_nopush      on;
+    keepalive_timeout  65;
+
+    # ─── 压缩 ─────────────────────────────────────────────────────────────────
+    # 上游已压缩（如 Dart shelf autoCompress）时 nginx 不会二次压缩；只压文本类。
+    gzip              on;
+    gzip_vary         on;
+    gzip_proxied      any;
+    gzip_comp_level   5;
+    gzip_min_length   1024;
+    gzip_types        text/plain text/css text/xml application/json
+                      application/javascript application/xml image/svg+xml;
+
+    # ─── WebSocket ────────────────────────────────────────────────────────────
+    # 客户端带了 Upgrade 才回 Connection: upgrade；普通请求不发该头，避免每请求
+    # 都强制 upgrade 语义（原配置所有站点都写死 "upgrade"）。
+    map $http_upgrade $connection_upgrade {
+        default upgrade;
+        ''      '';
+    }
+
+    # ─── 反代缓冲 ─────────────────────────────────────────────────────────────
+    # 默认 4k/8k 在响应头或 Cookie 较大时会报 "upstream sent too big header"（502）。
+    proxy_buffer_size       32k;
+    proxy_buffers           8 32k;
+    proxy_busy_buffers_size 64k;
+
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers ECDHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-RSA-AES128-SHA256:ECDHE-RSA-AES256-SHA384;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_timeout 10m;
+
+    # ─── 错误页面全局 map（将状态码映射到对应页面文件） ─────────────────────────
+    # 502/503/504 共用一个页面，通过 JS 根据 ?code= 参数自适应展示
+    map $status $error_page_uri {
+        400  /400.html;
+        401  /403.html;
+        403  /403.html;
+        404  /404.html;
+        405  /404.html;
+        408  /502.html;
+        410  /404.html;
+        413  /400.html;
+        429  /400.html;
+        497  /497.html;
+        500  /502.html;
+        502  /502.html;
+        503  /502.html;
+        504  /502.html;
+        default /404.html;
+    }
+
+    # ─── lsky 图床 ─────────────────────────────────────────────────────────────
+    server {
+        listen 19327;
+        server_name lsky.102419.xyz;
+
+        error_page 400 401 402 403 404 405 408 410 413 429 497
+            500 501 502 503 504 @error_router;
+        location @error_router { root /var/www/html; try_files $error_page_uri =500; }
+        location / {
+            proxy_pass http://192.168.31.173:17791;
+            proxy_set_header Host  $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+            gunzip on;
+            add_header 'Access-Control-Allow-Origin' '*';
+            add_header 'Access-Control-Allow-Methods' 'GET';
+            add_header 'Access-Control-Allow-Headers' 'Content-Type';
+            sub_filter_once off;
+            sub_filter_types *;
+            sub_filter 'http://lsky.102419.xyz/' 'https://lsky.102419.xyz/';
+        }
+    }
+    # ─── registry ────────────────────
+    server {
+        listen 19328 ssl;
+        server_name daytona.102419.xyz;
+
+        ssl_certificate /etc/nginx/ssl/cloudflare.crt;
+        ssl_certificate_key /etc/nginx/ssl/cloudflare.key;
+
+        error_page 400 401 402 403 404 405 408 410 413 429 497
+            500 501 502 503 504 @error_router;
+        location @error_router { root /var/www/html; try_files $error_page_uri =500; }
+        location / {
+            proxy_pass http://192.168.31.173:13000;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto https;
+
+            proxy_http_version 1.1;
+            proxy_read_timeout 900;
+            proxy_send_timeout 900;
+            client_max_body_size 0;
+        }
+    }
+    # ─── emby ──────────────────────────────────────────────────────────────────
+    server {
+        listen 19327;
+        server_name emby.102419.xyz;
+
+        error_page 400 401 402 403 404 405 408 410 413 429 497
+            500 501 502 503 504 @error_router;
+        location @error_router { root /var/www/html; try_files $error_page_uri =500; }
+        location / {
+            proxy_pass http://192.168.31.173:8096;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+        }
+    }
+    # ─── syncthing ─────────────────────────────────────────────────────────────
+    server {
+        listen 19327;
+        server_name syncthing.102419.xyz;
+
+        error_page 400 401 402 403 404 405 408 410 413 429 497
+            500 501 502 503 504 @error_router;
+        location @error_router { root /var/www/html; try_files $error_page_uri =500; }
+        location / {
+            proxy_pass http://192.168.31.173:8384;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+        }
+    }
+    # ─── 为知笔记 ──────────────────────────────────────────────────────────────
+    server {
+        listen 19327;
+        server_name wiz.102419.xyz;
+
+        error_page 400 401 402 403 404 405 408 410 413 429 497
+            500 501 502 503 504 @error_router;
+        location @error_router { root /var/www/html; try_files $error_page_uri =500; }
+        location / {
+            proxy_set_header Host $host:19327;
+            proxy_pass http://192.168.31.173:9280;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+        }
+    }
+    # ─── qbittorrent ───────────────────────────────────────────────────────────
+    server {
+        listen 19327;
+        server_name qbittorrent.102419.xyz;
+
+        error_page 400 401 402 403 404 405 408 410 413 429 497
+            500 501 502 503 504 @error_router;
+        location @error_router { root /var/www/html; try_files $error_page_uri =500; }
+        location / {
+            proxy_pass http://192.168.31.173:8085;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+        }
+    }
+    # ─── mkvtoolnix ────────────────────────────────────────────────────────────
+    server {
+        listen 19327;
+        server_name mkvtoolnix.102419.xyz;
+
+        error_page 400 401 402 403 404 405 408 410 413 429 497
+            500 501 502 503 504 @error_router;
+        location @error_router { root /var/www/html; try_files $error_page_uri =500; }
+        location / {
+            proxy_pass http://192.168.31.173:5800;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+        }
+    }
+    # ─── traffic (子域名) ──────────────────────────────────────────────────────
+    server {
+        listen 19327;
+        server_name traffic.102419.xyz;
+
+        error_page 400 401 402 403 404 405 408 410 413 429 497
+            500 501 502 503 504 @error_router;
+        location @error_router { root /var/www/html; try_files $error_page_uri =500; }
+        location / {
+            proxy_pass http://192.168.31.173:19823/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+        }
+    }
+    # ─── vnstat ────────────────────────────────────────────────────────────────
+    server {
+        listen 19327;
+        server_name vnstat.102419.xyz;
+
+        error_page 400 401 402 403 404 405 408 410 413 429 497
+            500 501 502 503 504 @error_router;
+        location @error_router { root /var/www/html; try_files $error_page_uri =500; }
+        location / {
+            proxy_pass http://192.168.31.173:8685;
+            proxy_set_header Host 192.168.31.173;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+            add_header 'Access-Control-Allow-Origin' '*';
+            add_header 'Access-Control-Allow-Methods' 'GET';
+            add_header 'Access-Control-Allow-Headers' 'Content-Type';
+            proxy_buffer_size 128k;
+            proxy_buffers 4 256k;
+            proxy_busy_buffers_size 512k;
+        }
+    }
+    # ─── reader ────────────────────────────────────────────────────────────────
+    server {
+        listen 19327;
+        server_name reader.102419.xyz;
+
+        error_page 400 401 402 403 404 405 408 410 413 429 497
+            500 501 502 503 504 @error_router;
+        location @error_router { root /var/www/html; try_files $error_page_uri =500; }
+        location / {
+            proxy_pass http://192.168.31.173:18080;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+        }
+    }
+    # ─── transmission ──────────────────────────────────────────────────────────
+    server {
+        listen 19327;
+        server_name transmission.102419.xyz;
+
+        error_page 400 401 402 403 404 405 408 410 413 429 497
+            500 501 502 503 504 @error_router;
+        location @error_router { root /var/www/html; try_files $error_page_uri =500; }
+        location / {
+            proxy_pass http://192.168.31.173:9091;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+        }
+    }
+    # ─── todolist ──────────────────────────────────────────────────────────────
+    server {
+        listen 19327;
+        server_name todolist.102419.xyz;
+
+        error_page 400 401 402 403 404 405 408 410 413 429 497
+            500 501 502 503 504 @error_router;
+        location @error_router { root /var/www/html; try_files $error_page_uri =500; }
+        location / {
+            proxy_pass http://192.168.31.173:15000;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+        }
+    }
+    # ─── kavita ──────────────────────────────────────────────────────────────
+    server {
+        listen 19327;
+        server_name kavita.102419.xyz;
+
+        error_page 400 401 402 403 404 405 408 410 413 429 497
+            500 501 502 503 504 @error_router;
+        location @error_router { root /var/www/html; try_files $error_page_uri =500; }
+        location / {
+            proxy_pass http://192.168.31.173:18654;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+        }
+    }
+    # ─── terminal ──────────────────────────────────────────────────────────────
+    server {
+        listen 19327;
+        server_name terminal.102419.xyz;
+
+        error_page 400 401 402 403 404 405 408 410 413 429 497
+            500 501 502 503 504 @error_router;
+        location @error_router { root /var/www/html; try_files $error_page_uri =500; }
+        location / {
+            proxy_pass http://192.168.31.173:18088;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+        }
+    }
+    # ─── metacube ──────────────────────────────────────────────────────────────
+    server {
+        listen 19327;
+        server_name metacube.102419.xyz;
+
+        error_page 400 401 402 403 404 405 408 410 413 429 497
+            500 501 502 503 504 @error_router;
+        location @error_router { root /var/www/html; try_files $error_page_uri =500; }
+        location / {
+            proxy_pass http://192.168.31.173:9097;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+        }
+    }
+    # ─── ASF ───────────────────────────────────────────────────────────────────
+    server {
+        listen 19327;
+        server_name asf.102419.xyz;
+
+        error_page 400 401 402 403 404 405 408 410 413 429 497
+            500 501 502 503 504 @error_router;
+        location @error_router { root /var/www/html; try_files $error_page_uri =500; }
+        location / {
+            proxy_pass http://192.168.31.173:19339;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+        }
+    }
+    # ─── tachidesk ─────────────────────────────────────────────────────────────
+    server {
+        listen 19327;
+        server_name tachidesk.102419.xyz;
+
+        error_page 400 401 402 403 404 405 408 410 413 429 497
+            500 501 502 503 504 @error_router;
+        location @error_router { root /var/www/html; try_files $error_page_uri =500; }
+        location / {
+            proxy_pass http://192.168.31.173:14567;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+        }
+    }
+    # ─── comment ─────────────────────────────────────────────────────────────
+    server {
+        listen 19327;
+        server_name comment.102419.xyz;
+        location / {
+            proxy_pass http://192.168.31.173:18384;
+            proxy_http_version 1.1;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_set_header Accept-Encoding "";
+
+            proxy_connect_timeout 10s;
+            proxy_read_timeout 60s;
+            proxy_buffering off;
+            add_header Cache-Control "no-store" always;
+        }
+    }
+    # ─── ttml ─────────────────────────────────────────────────────────────
+    server {
+        listen 19327;
+        server_name ttml.102419.xyz;
+        location / {
+            proxy_pass http://192.168.31.173:18383;
+            proxy_http_version 1.1;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_set_header Accept-Encoding "";
+
+            proxy_connect_timeout 10s;
+            proxy_read_timeout 60s;
+            proxy_buffering off;
+            add_header Cache-Control "no-store" always;
+        }
+    }
+    # ─── scrape ─────────────────────────────────────────────────────────────
+    server {
+        listen 19327;
+        server_name scrape.102419.xyz;
+        location / {
+            proxy_pass http://192.168.31.173:18385;
+            proxy_http_version 1.1;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_set_header Accept-Encoding "";
+
+            proxy_connect_timeout 10s;
+            proxy_read_timeout 60s;
+            proxy_buffering off;
+            add_header Cache-Control "no-store" always;
+        }
+    }
+    # ─── romaji ─────────────────────────────────────────────────────────────
+    server {
+        listen 19327;
+        server_name romaji.102419.xyz;
+        location / {
+            proxy_pass http://192.168.31.173:18386;
+            proxy_http_version 1.1;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_set_header Accept-Encoding "";
+
+            proxy_connect_timeout 10s;
+            proxy_read_timeout 60s;
+            proxy_buffering off;
+            add_header Cache-Control "no-store" always;
+        }
+    }
+    # ─── cover ─────────────────────────────────────────────────────────────
+    # 关键：lain-cover-api 用请求的 Host 头拼封面绝对地址（handlers.baseUrlFor）。
+    # 只传 $host 会剥掉端口，公网访问生成 http://cover.102419.xyz/covers/xxx.jpg，
+    # 也就是 80 端口（整网 nginx 的另一套入口），图片必然打不开。必须传 $http_host。
+    server {
+        listen 19327;
+        server_name cover.102419.xyz;
+
+        # 封面图片：文件名即内容 hash，上游已返回
+        #   Cache-Control: public, max-age=31536000, immutable
+        # 这里不能再叠 no-store，否则每次翻页都要重新下载。
+        location /covers/ {
+            proxy_pass http://192.168.31.173:18387;
+
+            proxy_http_version 1.1;
+            proxy_set_header Host              $http_host;
+            proxy_set_header X-Real-IP         $remote_addr;
+            proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_set_header X-Forwarded-Host  $http_host;
+            proxy_set_header X-Forwarded-Port  $server_port;
+            proxy_set_header Connection        "";
+
+            proxy_connect_timeout 10s;
+            proxy_read_timeout    60s;
+
+            # 图片不大，缓冲后 nginx 可尽快释放上游连接（原来整站关了缓冲）
+            proxy_buffering on;
+            proxy_buffers   4 64k;
+        }
+
+        # 页面与接口：保持原行为（不缓存、不缓冲）
+        location / {
+            proxy_pass http://192.168.31.173:18387;
+
+            proxy_http_version 1.1;
+            proxy_set_header Host              $http_host;
+            proxy_set_header X-Real-IP         $remote_addr;
+            proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_set_header X-Forwarded-Host  $http_host;
+            proxy_set_header X-Forwarded-Port  $server_port;
+            proxy_set_header Accept-Encoding   "";
+            proxy_set_header Connection        "";
+
+            proxy_connect_timeout 10s;
+            proxy_read_timeout    60s;
+            proxy_buffering off;
+            add_header Cache-Control "no-store" always;
+        }
+    }
+    # ─── astrbot ───────────────────────────────────────────────────────────────
+    server {
+        listen 19327;
+        server_name astrbot.102419.xyz;
+
+        error_page 400 401 402 403 404 405 408 410 413 429 497
+            500 501 502 503 504 @error_router;
+        location @error_router { root /var/www/html; try_files $error_page_uri =500; }
+        location / {
+            proxy_pass http://192.168.31.173:6185;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+        }
+    }
+    # ─── bilisync ──────────────────────────────────────────────────────────────
+    server {
+        listen 19327;
+        server_name bilisync.102419.xyz;
+
+        error_page 400 401 402 403 404 405 408 410 413 429 497
+            500 501 502 503 504 @error_router;
+        location @error_router { root /var/www/html; try_files $error_page_uri =500; }
+        location / {
+            proxy_pass http://192.168.31.173:12345;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+        }
+    }
+    # ─── napcat ────────────────────────────────────────────────────────────────
+    server {
+        listen 19327;
+        server_name napcat.102419.xyz;
+
+        error_page 400 401 402 403 404 405 408 410 413 429 497
+            500 501 502 503 504 @error_router;
+        location @error_router { root /var/www/html; try_files $error_page_uri =500; }
+        location / {
+            proxy_pass http://192.168.31.173:16099;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+        }
+    }
+
+    # ─── embress────────────────────────────────────────────────────
+    server {
+        listen 19327;
+        server_name embress.102419.xyz;
+
+        error_page 400 401 402 403 404 405 408 410 413 429 497
+            500 501 502 503 504 @error_router;
+        location @error_router { root /var/www/html; try_files $error_page_uri =500; }
+        location / {
+            proxy_pass http://192.168.31.173:19332;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+        }
+    }
+    # ─── tunetree────────────────────────────────────────────────────
+    server {
+        listen 19327;
+        server_name tunetree.102419.xyz;
+
+        error_page 400 401 402 403 404 405 408 410 413 429 497
+            500 501 502 503 504 @error_router;
+        location @error_router { root /var/www/html; try_files $error_page_uri =500; }
+        location / {
+            proxy_pass http://192.168.31.173:35000;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+        }
+    }
+    # ─── player：把开发服务器（5180）反代出去 ──────────────────────────────
+    server {
+        listen 19327;
+        server_name tunetree1.102419.xyz;
+
+        # 一个 location 就够：/__dev-proxy 也是 Vite 自己代理的，nginx 不需要单独处理。
+        location / {
+            proxy_pass http://192.168.31.173:5180;
+
+            proxy_http_version 1.1;
+            proxy_set_header Host              $host;   # 要配 Vite 的白名单，见下面启动命令
+            proxy_set_header X-Real-IP         $remote_addr;
+            proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+
+            # Vite 的热更新走 WebSocket：缺了这两行，页面能开但 HMR 一直重连。
+            proxy_set_header Upgrade    $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+
+            # 开发服务器不要缓冲（HMR / 流式响应会被缓冲卡住）
+            proxy_buffering off;
+            proxy_request_buffering off;
+            proxy_read_timeout 900;
+            proxy_send_timeout 900;
+        }
+    }
+    # ─── navidrome ───────────────────────────────────────────
+    server {
+        listen 19327;
+        server_name navidrome.102419.xyz;
+        location / {
+            proxy_pass http://192.168.31.173:14533;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto http;
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+        }
+    }
+
+    server {
+        listen 19327;
+        server_name hippo.102419.xyz;
+
+        # 上传限制：导入目录/附件等场景放宽到 100MB（与 HIPPO 导入导出框架对齐）
+        client_max_body_size 100m;
+        client_body_timeout 120s;
+
+        # 关闭版本号泄露
+        server_tokens off;
+
+        # ---------------------------------------------------------------- 接口
+        location /api/ {
+            proxy_pass http://192.168.31.173:8800;
+            proxy_http_version 1.1;
+            proxy_set_header Host              $host:$server_port;
+            proxy_set_header X-Real-IP         $remote_addr;
+            proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_set_header X-Forwarded-Host  $host;
+            proxy_set_header X-Forwarded-Port  $server_port;
+            proxy_set_header Connection        "";
+
+            proxy_connect_timeout 10s;
+            proxy_send_timeout    300s;
+            proxy_read_timeout    300s;
+
+            # SSE（任务进度、大屏实时流）必须关闭缓冲，否则事件不会实时下发
+            proxy_buffering off;
+            proxy_cache off;
+            add_header X-Accel-Buffering no;
+        }
+
+        # ---------------------------------------------------------------- 健康探针
+        location /healthz/ {
+            proxy_pass http://192.168.31.173:8800;
+            proxy_http_version 1.1;
+            proxy_set_header Host       $host:$server_port;
+            proxy_set_header Connection "";
+            proxy_connect_timeout 5s;
+            proxy_read_timeout    10s;
+        }
+
+        # ---------------------------------------------------------------- 指标
+        location /metrics {
+            # 仅允许内网访问指标，公网直接拒绝（HIPPO 的 /metrics 同样只应在内网暴露）
+            allow 127.0.0.1;
+            allow 192.168.0.0/16;
+            allow 10.0.0.0/8;
+            allow 172.16.0.0/12;
+            deny all;
+            proxy_pass http://192.168.31.173:8800;
+            proxy_set_header Host $host:$server_port;
+        }
+
+        # ---------------------------------------------------------------- 数据服务网关
+        location /gw/ {
+            proxy_pass http://192.168.31.173:8791;
+            proxy_http_version 1.1;
+            proxy_set_header Host              $host:$server_port;
+            proxy_set_header X-Real-IP         $remote_addr;
+            proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_set_header Connection        "";
+            proxy_connect_timeout 10s;
+            proxy_send_timeout    60s;
+            proxy_read_timeout    60s;
+        }
+
+        # ---------------------------------------------------------------- 前端（vite dev）
+        location / {
+            proxy_pass http://192.168.31.173:8790;
+            proxy_http_version 1.1;
+
+            # vite HMR 使用 WebSocket：必须透传 Upgrade / Connection
+            proxy_set_header Upgrade    $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+
+            proxy_set_header Host              $host:$server_port;
+            proxy_set_header X-Real-IP         $remote_addr;
+            proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+
+            # vite 的 dev 中间件对大文件（Monaco worker、ECharts chunk）响应较慢，放宽读超时
+            proxy_connect_timeout 10s;
+            proxy_send_timeout    120s;
+            proxy_read_timeout    120s;
+
+            # 开发态不缓存，避免改代码后浏览器仍拿旧模块
+            proxy_buffering off;
+            add_header Cache-Control "no-store" always;
+        }
+    }
+
+    # ─── rest.102419.xyz — 杂项路径聚合 ────────────────────────────────────────
+    server {
+        listen 19327;
+        server_name rest.102419.xyz;
+
+        error_page 400 401 402 403 404 405 408 410 413 429 497
+            500 501 502 503 504 @error_router;
+        location @error_router { root /var/www/html; try_files $error_page_uri =500; }
+        location /regression/ {
+            proxy_pass http://192.168.31.173:19333/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+            add_header 'Access-Control-Allow-Origin' '*';
+            add_header 'Access-Control-Allow-Methods' 'GET';
+            add_header 'Access-Control-Allow-Headers' 'Content-Type';
+            sub_filter_once off;
+            sub_filter_types *;
+            sub_filter '"/api"' '"/regression/api"';
+        }
+        location /fingerprint/ {
+            proxy_pass http://192.168.31.173:19334/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+            add_header 'Access-Control-Allow-Origin' '*';
+            add_header 'Access-Control-Allow-Methods' 'GET';
+            add_header 'Access-Control-Allow-Headers' 'Content-Type';
+            sub_filter_once off;
+            sub_filter_types *;
+            sub_filter '/api' '/fingerprint/api';
+        }
+        location /signal/ {
+            proxy_pass http://192.168.31.173:19348/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+            add_header 'Access-Control-Allow-Origin' '*';
+            add_header 'Access-Control-Allow-Methods' 'GET';
+            add_header 'Access-Control-Allow-Headers' 'Content-Type';
+            sub_filter_once off;
+            sub_filter_types *;
+            sub_filter '/api' '/signal/api';
+        }
+        location /cluster/ {
+            proxy_pass http://192.168.31.173:19349/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+            add_header 'Access-Control-Allow-Origin' '*';
+            add_header 'Access-Control-Allow-Methods' 'GET';
+            add_header 'Access-Control-Allow-Headers' 'Content-Type';
+            sub_filter_once off;
+            sub_filter_types *;
+            sub_filter '/api' '/cluster/api';
+        }
+        location /cluster-relative/ {
+            proxy_pass http://192.168.31.173:19350/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+            add_header 'Access-Control-Allow-Origin' '*';
+            add_header 'Access-Control-Allow-Methods' 'GET';
+            add_header 'Access-Control-Allow-Headers' 'Content-Type';
+            sub_filter_once off;
+            sub_filter_types *;
+            sub_filter '/api' '/cluster-relative/api';
+        }
+        location /hub/ {
+            proxy_pass http://192.168.31.173:19351/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+            add_header 'Access-Control-Allow-Origin' '*';
+            add_header 'Access-Control-Allow-Methods' 'GET';
+            add_header 'Access-Control-Allow-Headers' 'Content-Type';
+            sub_filter_once off;
+            sub_filter_types *;
+            sub_filter '/api' '/hub/api';
+        }
+        location /traffic {
+            proxy_pass http://192.168.31.173:19328/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+            sub_filter_once off;
+            sub_filter_types *;
+            sub_filter 'href="/static' 'href="/traffic/static';
+            sub_filter 'src="/static' 'src="/traffic/static';
+        }
+        location /judge/ {
+            proxy_pass http://192.168.31.173:19330/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Real-IP $remote_addr;
+
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+            add_header 'Access-Control-Allow-Origin' '*';
+            add_header 'Access-Control-Allow-Methods' 'GET';
+            add_header 'Access-Control-Allow-Headers' 'Content-Type';
+            sub_filter_once off;
+            sub_filter_types *;
+            sub_filter 'fetch("/' 'fetch("/judge/';
+            sub_filter 'href="/static' 'href="/judge/static';
+            sub_filter 'src="/static' 'src="/judge/static';
+        }
+        location /judge-back/ {
+            proxy_pass http://192.168.31.173:19331/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Real-IP $remote_addr;
+
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+            add_header 'Access-Control-Allow-Origin' '*';
+            add_header 'Access-Control-Allow-Methods' 'GET';
+            add_header 'Access-Control-Allow-Headers' 'Content-Type';
+            sub_filter_once off;
+            sub_filter_types *;
+            sub_filter 'await fetch("/api' 'await fetch("/judge-back/api';
+            sub_filter 'await fetch(`/api' 'await fetch(`/judge-back/api';
+            sub_filter 'href="/static' 'href="/judge-back/static';
+            sub_filter 'src="/static' 'src="/judge-back/static';
+        }
+        location /promptoon/ {
+            proxy_pass http://192.168.31.173:19379/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Real-IP $remote_addr;
+
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+            add_header 'Access-Control-Allow-Origin' '*';
+            add_header 'Access-Control-Allow-Methods' 'GET';
+            add_header 'Access-Control-Allow-Headers' 'Content-Type';
+            sub_filter_once off;
+            sub_filter_types *;
+            sub_filter 'await fetch("/' 'await fetch("/promptoon/';
+            sub_filter 'await fetch(`/' 'await fetch(`/promptoon/';
+            sub_filter 'href="/static' 'href="/promptoon/static';
+            sub_filter 'src="/static' 'src="/promptoon/static';
+        }
+        location /sqs/ {
+            proxy_pass http://192.168.31.173:19647/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Real-IP $remote_addr;
+
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+            add_header 'Access-Control-Allow-Origin' '*';
+            add_header 'Access-Control-Allow-Methods' 'GET';
+            add_header 'Access-Control-Allow-Headers' 'Content-Type';
+            sub_filter_once off;
+            sub_filter_types *;
+            sub_filter '"/api' '"/sqs/api';
+        }
+        location /specg/ {
+            proxy_pass http://192.168.31.173:19648/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Prefix /specg;
+            proxy_set_header X-Real-IP $remote_addr;
+
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+            add_header 'Access-Control-Allow-Origin' '*';
+            add_header 'Access-Control-Allow-Methods' 'GET';
+            add_header 'Access-Control-Allow-Headers' 'Content-Type';
+            proxy_redirect / /specg/;
+            proxy_redirect /admin/ /specg/admin/;
+            sub_filter_once off;
+            sub_filter_types *;
+            sub_filter "url_for('" "url_for('specg/";
+            sub_filter 'href="' 'href="/specg';
+            sub_filter 'src="/' 'src="/specg/';
+            sub_filter "fetch('/" "fetch('/specg/";
+        }
+        location /embress/ {
+            proxy_pass http://192.168.31.173:19337/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Real-IP $remote_addr;
+
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+            add_header 'Access-Control-Allow-Origin' '*';
+            add_header 'Access-Control-Allow-Methods' 'GET';
+            add_header 'Access-Control-Allow-Headers' 'Content-Type';
+            sub_filter_once off;
+            sub_filter_types *;
+            sub_filter 'fetch("/' 'fetch("/embress/';
+            sub_filter 'href="/static' 'href="/embress/static';
+            sub_filter 'src="/static' 'src="/embress/static';
+        }
+        location / {
+            return 404;
+        }
+    }
+}
